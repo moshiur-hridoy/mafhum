@@ -14,7 +14,7 @@ import { supabase } from './lib/supabase';
 import { getMeaningOptions } from './lib/exercises';
 import type { LearningGoal, Lesson, Word } from './types';
 
-type View = 'home' | 'practice' | 'exam' | 'complete' | 'review' | 'review-complete';
+type View = 'home' | 'practice' | 'sentence' | 'exam' | 'complete' | 'review' | 'review-complete';
 type Feedback = { correct: boolean; answer: string } | null;
 type ExerciseType = 'meaning' | 'arabic' | 'transliteration';
 
@@ -113,6 +113,37 @@ function Practice({ lesson, wordIndex, exerciseType, selected, selectedOption, w
 }
 
 type MatchCard = { id: string; wordId: string; matchKey: string; label: string };
+
+function SentencePractice({ lesson, hearts, onAnswer, onComplete, onExit }: { lesson: Lesson; hearts: number; onAnswer: (word: Word, correct: boolean) => void; onComplete: () => void; onExit: () => void }) {
+  const words = useMemo(() => lesson.words.filter((word) => word.context), [lesson]);
+  const [wordIndex, setWordIndex] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [selectedAnswer, setSelectedAnswer] = useState<Feedback>(null);
+  const [hintOpen, setHintOpen] = useState(false);
+  const word = words[wordIndex];
+  const options = useMemo(() => word ? [...new Set([word.bengaliMeaning, ...words.filter((item) => item.id !== word.id).map((item) => item.bengaliMeaning)])].sort(() => Math.random() - 0.5).slice(0, 4) : [], [word?.bengaliMeaning, word?.id, words]);
+
+  if (!word || !word.context) return null;
+  const context = word.context;
+  const correctAnswer = word.bengaliMeaning;
+  const checkAnswer = () => {
+    if (selectedAnswer || !selectedOption) return;
+    const correct = selectedOption === correctAnswer;
+    setSelectedAnswer({ correct, answer: selectedOption });
+    onAnswer(word, correct);
+    correct ? playCorrectSound() : playIncorrectSound();
+  };
+  const continueSentence = () => {
+    if (wordIndex === words.length - 1) onComplete();
+    else {
+      setWordIndex((value) => value + 1);
+      setSelectedOption(null);
+      setSelectedAnswer(null);
+      setHintOpen(false);
+    }
+  };
+  return <section className="practice-screen sentence-screen"><div className="practice-topbar"><button className="back-link" aria-label="শেখার পথে ফিরুন" onClick={onExit}><X size={24} /></button><div className="practice-progress"><span style={{ width: `${((wordIndex + (selectedAnswer ? 1 : 0)) / words.length) * 100}%` }} /></div><div className="practice-lives"><Heart size={20} fill="currentColor" /><strong>{hearts}</strong></div></div><div className="practice-stage"><div className="practice-heading"><div><span className="overline">{lesson.title} · Ayah practice</span><h1>আয়াতে শব্দটি বুঝুন</h1></div><strong>{wordIndex + 1} / {words.length}</strong></div><div className="practice-card"><span className="exercise-pill">Sentence matching</span><div className="sentence-passage"><span className="overline">Qur'an example</span><strong>{context.arabic}</strong><div className="sentence-target">Target word: {word.arabic}</div>{selectedAnswer && <p>{context.translation}</p>}<small>{context.reference}</small></div><div className="hint-anchor"><button type="button" className={`hint-link ${hintOpen ? 'open' : ''}`} aria-expanded={hintOpen} onClick={() => setHintOpen((value) => !value)}>{hintOpen ? 'Hint লুকান' : 'শব্দের নিচে Hint দেখুন'}</button>{hintOpen && <div className="hint-popover" role="status"><Sparkles size={17} /><div><strong>উচ্চারণ: {word.transliteration}</strong><span>Target word-টি দেখে সঠিক অর্থটি বেছে নিন।</span></div></div>}</div><h2 className="sentence-question">এই আয়াতে target word-এর অর্থ কী?</h2><div className="answer-grid">{options.map((option, index) => { const isCorrect = option === correctAnswer; const isSelected = selectedOption === option; const stateClass = selectedAnswer ? isCorrect ? 'correct' : isSelected ? 'wrong' : '' : isSelected ? 'selected-choice' : ''; return <button key={option} className={stateClass} aria-pressed={isSelected} disabled={Boolean(selectedAnswer)} onClick={() => { playClickSound(); setSelectedOption(option); }}><span className="answer-index">{index + 1}</span><span>{option}</span>{selectedAnswer && isCorrect && <Check size={18} className="answer-state-icon" strokeWidth={3} />}{selectedAnswer && isSelected && !isCorrect && <X size={18} className="answer-state-icon" strokeWidth={3} />}</button>; })}</div></div></div><div className={`practice-bottom-tab ${selectedAnswer ? selectedAnswer.correct ? 'is-correct' : 'is-wrong' : ''}`}>{selectedAnswer ? <div className="feedback-summary"><div className="feedback-icon">{selectedAnswer.correct ? <Check size={28} strokeWidth={3} /> : <X size={28} strokeWidth={3} />}</div><div><strong>{selectedAnswer.correct ? 'আয়াতের সাথে মিলেছে!' : 'আবার দেখে নিন'}</strong><span>{selectedAnswer.correct ? 'সঠিক অর্থ! +10 XP' : `সঠিক উত্তর: ${correctAnswer}`}</span></div></div> : <div className="feedback-summary pending"><span>আয়াত দেখে একটি অর্থ বেছে নিন</span></div>}<div className="practice-actions"><button className="primary-button check-button" hidden={Boolean(selectedAnswer)} disabled={!selectedOption} onClick={checkAnswer}>চেক করুন <Check size={18} /></button><button className="primary-button continue-button" hidden={!selectedAnswer} onClick={continueSentence}>{wordIndex === words.length - 1 ? 'Exam শুরু করুন' : 'পরের আয়াত'} <ArrowRight size={17} /></button></div></div></section>;
+}
 
 function LessonExam({ lesson, hearts, round, onComplete, onRetry, onFail, onExit }: { lesson: Lesson; hearts: number; round: number; onComplete: (passed: boolean, mistakes: number) => void; onRetry: () => void; onFail: (mistakes: number) => void; onExit: () => void }) {
   const cards = useMemo(() => {
@@ -272,7 +303,8 @@ export default function App() {
   const chooseAnswer = (answer: string) => { if (selectedAnswer) return; setSelectedOption(answer); };
   const checkAnswer = () => { if (selectedAnswer || !selectedOption || !activeLesson) return; const currentWord = (view === 'practice' ? practiceLesson : activeLesson)?.words[wordIndex]; if (!currentWord) return; const correctAnswer = exerciseType === 'meaning' ? currentWord.bengaliMeaning : exerciseType === 'arabic' ? currentWord.arabic : currentWord.transliteration; const correct = selectedOption === correctAnswer; setSelectedAnswer({ correct, answer: selectedOption }); setCorrectAnswers((value) => value + (correct ? 1 : 0)); dispatch(answerQuestion({ correct, wordId: currentWord.id, lessonId: reviewLessonIds[currentWord.id] || activeLesson.id })); correct ? playCorrectSound() : playIncorrectSound(); };
   const handleAppClick = (event: MouseEvent<HTMLDivElement>) => { if ((event.target as HTMLElement).closest('button')) playClickSound(); };
-  const continuePractice = () => { if (!activeLesson || !practiceLesson) return; if (wordIndex === practiceLesson.words.length - 1) { setExamRound(0); setView('exam'); } else { const nextIndex = wordIndex + 1; setWordIndex(nextIndex); setExerciseType(exerciseTypeFor(nextIndex, activeLesson.words.length)); setSelectedOption(null); setSelectedAnswer(null); } };
+  const continuePractice = () => { if (!activeLesson || !practiceLesson) return; if (wordIndex === practiceLesson.words.length - 1) { setExamRound(0); setView(activeLesson.words.some((word) => word.context) ? 'sentence' : 'exam'); } else { const nextIndex = wordIndex + 1; setWordIndex(nextIndex); setExerciseType(exerciseTypeFor(nextIndex, activeLesson.words.length)); setSelectedOption(null); setSelectedAnswer(null); } };
+  const recordSentenceAnswer = (word: Word, correct: boolean) => { if (!activeLesson) return; setCorrectAnswers((value) => value + (correct ? 1 : 0)); dispatch(answerQuestion({ correct, wordId: word.id, lessonId: activeLesson.id })); };
   const continueReview = () => { if (!activeLesson) return; if (wordIndex === activeLesson.words.length - 1) setView('review-complete'); else { setWordIndex((value) => value + 1); setSelectedOption(null); setSelectedAnswer(null); } };
   const recordExamAttempt = (passed: boolean, mistakes: number) => { if (!activeLesson) return; const totalWords = Math.min(5, activeLesson.words.length); dispatch(recordLessonAttempt({ id: crypto.randomUUID(), lessonId: activeLesson.id, passed, totalWords, correctWords: Math.max(0, totalWords - mistakes), mistakes, accuracy: Math.round((Math.max(0, totalWords - mistakes) / totalWords) * 100), xpEarned: passed ? 25 : 0, completedAt: new Date().toISOString() })); };
   const completeLessonExam = (passed: boolean, mistakes: number) => { if (!activeLesson) return; recordExamAttempt(passed, mistakes); if (passed) dispatch(completeLesson(activeLesson.id)); setLessonPassed(passed); setSelectedLessonId(activeLesson.id); setView('complete'); };
@@ -291,8 +323,9 @@ export default function App() {
       {view === 'home' && <div className="dashboard-grid"><div className="left-column"><StreakCard streak={progress.streak} /><LessonOverview lesson={selectedLesson} lessonCount={lessons.length} exerciseCount={exerciseCount} /><ReviewCard dueCount={dueReviewItems.length} learnedCount={learnedWordCount} onStart={startReview} /><AccountCard userEmail={userEmail} onOpen={() => { setAuthMessage(''); setAuthOpen(true); }} onSignOut={signOut} /></div><div className="right-column"><LessonPath lessons={lessons} selectedId={selectedLesson.id} completedIds={progress.completedLessons} onSelect={(lesson) => { setSelectedLessonId(lesson.id); }} onStart={startLesson} /><LearningStats completedCount={progress.completedLessons.length} learnedCount={learnedWordCount} masteredCount={masteredWordCount} accuracy={overallAccuracy} streak={progress.streak} xp={progress.xp} attempts={progress.lessonAttempts.length} /></div></div>}
       {view === 'practice' && activeLesson && practiceLesson && <Practice lesson={practiceLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continuePractice} onExit={backToHome} />}
       {view === 'review' && activeLesson && practiceLesson && <Practice lesson={practiceLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continueReview} onExit={backToHome} />}
+      {view === 'sentence' && activeLesson && <SentencePractice lesson={activeLesson} hearts={progress.hearts} onAnswer={recordSentenceAnswer} onComplete={() => setView('exam')} onExit={backToHome} />}
       {view === 'exam' && activeLesson && <LessonExam key={examRound} lesson={activeLesson} hearts={progress.hearts} round={examRound} onComplete={completeLessonExam} onRetry={retryLessonExam} onFail={failLessonExam} onExit={backToHome} />}
-      {view === 'complete' && <Complete correct={correctAnswers} total={practiceLesson?.words.length || activeLesson?.words.length || 5} passed={lessonPassed} onContinue={backToHome} onPracticeAgain={practiceAgain} />}
+      {view === 'complete' && <Complete correct={correctAnswers} total={(practiceLesson?.words.length || 0) + (activeLesson?.words.filter((word) => word.context).length || 0) || activeLesson?.words.length || 5} passed={lessonPassed} onContinue={backToHome} onPracticeAgain={practiceAgain} />}
       {view === 'review-complete' && <ReviewComplete reviewed={activeLesson?.words.length || 0} onBack={backToHome} />}
     </main>
     {progress.hearts === 0 && <button className="hearts-empty" onClick={() => dispatch(restoreHearts())}><Heart size={16} /> হার্ট আবার পূরণ করুন</button>}

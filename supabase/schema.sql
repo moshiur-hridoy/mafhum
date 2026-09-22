@@ -18,6 +18,7 @@ create table if not exists public.words (
   bengali_meaning text not null,
   options text[] not null default '{}',
   audio_url text,
+  audio_verified boolean not null default false,
   context_arabic text,
   context_translation text,
   context_reference text,
@@ -83,6 +84,7 @@ create table if not exists public.lesson_attempts (
 
 -- Keep an existing project upgrade-safe when this schema is re-run.
 alter table public.words add column if not exists audio_url text;
+alter table public.words add column if not exists audio_verified boolean not null default false;
 alter table public.words add column if not exists context_arabic text;
 alter table public.words add column if not exists context_translation text;
 alter table public.words add column if not exists context_reference text;

@@ -28,7 +28,7 @@ npm run validate:content
 2. `.env.local`-এ `VITE_SUPABASE_URL` এবং `VITE_SUPABASE_ANON_KEY` বসান।
 3. Supabase SQL Editor-এ [`supabase/schema.sql`](supabase/schema.sql) রান করুন।
 4. একই editor-এ [`supabase/seed.sql`](supabase/seed.sql) রান করুন—এতে ২৫ lesson এবং ১২৫টি word insert হবে।
-5. `audio_url` এবং context columns-এ reviewed content যোগ করুন। Context দেখানোর আগে `context_verified`-কে `true` করতে হবে; empty বা unverified content হলে context card দেখাবে না। Quran Foundation-এর word audio path (`wbw/...`) দিলে app সেটিকে `https://audio.qurancdn.com/`-এর সঙ্গে resolve করবে, আর failure হলে browser pronunciation fallback ব্যবহার করবে।
+5. `audio_url` এবং context columns-এ reviewed content যোগ করুন। Audio চালানোর আগে `audio_verified` এবং context দেখানোর আগে `context_verified`-কে `true` করতে হবে; empty বা unverified content হলে app browser pronunciation fallback বা no-context state ব্যবহার করবে। Quran Foundation-এর word audio path (`wbw/...`) দিলে app সেটিকে `https://audio.qurancdn.com/`-এর সঙ্গে resolve করবে, আর failure হলে browser pronunciation fallback ব্যবহার করবে।
 6. Signed-in user থাকলে app progress Supabase-এ load ও sync করবে।
 7. Google sign-in চালু করতে Supabase Dashboard-এর Authentication → Providers → Google-এ provider enable করুন। Google Cloud-এর Web OAuth client-এ local origin (`http://localhost:3000`) এবং production origin-কে Authorized JavaScript origins হিসেবে দিন।
 8. Supabase Authentication → URL Configuration-এ Site URL production origin দিন এবং app-এর local ও production origins Redirect URLs allow list-এ যোগ করুন। Supabase যে Auth callback URL দেখাবে, সেটিই Google Cloud-এর Authorized redirect URIs-এ বসান।

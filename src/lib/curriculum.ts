@@ -1,4 +1,5 @@
 import { lessons as localLessons } from '../data/course';
+import { semanticGroupForWordId } from './exercises';
 import { supabase } from './supabase';
 import type { Lesson, Word } from '../types';
 
@@ -17,6 +18,7 @@ export async function loadLessons(): Promise<Lesson[]> {
     transliteration: word.transliteration,
     meaning: word.meaning,
     bengaliMeaning: word.bengali_meaning,
+    optionGroup: semanticGroupForWordId(word.id),
     options: word.options || undefined,
     audioUrl: word.audio_url || undefined,
     context: word.context_arabic && word.context_translation && word.context_reference ? {

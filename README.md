@@ -14,6 +14,14 @@ npm run dev
 
 তারপর `http://localhost:3000` খুলুন। Supabase keys না দিলেও local prototype চলবে; progress আপাতত Redux + LocalStorage-এ থাকবে।
 
+Content check চালাতে:
+
+```bash
+npm run validate:content
+```
+
+এটি ২৫টি lesson, ১২৫টি word এবং প্রতিটি meaning exercise-এর semantic ৪-option pool যাচাই করে।
+
 ## Supabase setup
 
 1. Supabase-এ নতুন project তৈরি করুন।

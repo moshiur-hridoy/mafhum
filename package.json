@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 3000",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 3000"
+    "preview": "vite preview --port 3000",
+    "validate:content": "node scripts/validate-course.mjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.12.0",

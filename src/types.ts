@@ -5,6 +5,7 @@ export interface Word {
   meaning: string;
   bengaliMeaning: string;
   options?: string[];
+  optionGroup?: string;
   example?: string;
   audioUrl?: string;
   context?: {

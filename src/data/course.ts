@@ -1,5 +1,6 @@
 import type { Lesson } from '../types';
 import rawCourse from './course.json';
+import { semanticGroupForWordId } from '../lib/exercises';
 
 const splitMeaning = (value: string) => {
   const match = value.match(/^(.*?)\s*\((.*)\)$/);
@@ -16,6 +17,7 @@ export const lessons: Lesson[] = rawCourse.lessons.map((lesson) => ({
     id: `word-${word.id}`,
     arabic: word.arabic,
     transliteration: word.spelling,
+    optionGroup: semanticGroupForWordId(word.id),
     options: word.options,
     ...splitMeaning(word.correct_meaning),
   })),

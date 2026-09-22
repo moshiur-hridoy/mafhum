@@ -9,6 +9,7 @@ import { loadRemoteProgress } from './lib/progressSync';
 import { playClickSound, playCorrectSound, playIncorrectSound } from './lib/sound';
 import { playWordAudio } from './lib/audio';
 import { supabase } from './lib/supabase';
+import { getMeaningOptions } from './lib/exercises';
 import type { LearningGoal, Lesson, Word } from './types';
 
 type View = 'home' | 'practice' | 'exam' | 'complete' | 'review' | 'review-complete';
@@ -78,18 +79,14 @@ function Practice({ lesson, wordIndex, exerciseType, selected, selectedOption, w
   const correctAnswer = exerciseType === 'meaning' ? word.bengaliMeaning : exerciseType === 'arabic' ? word.arabic : word.transliteration;
   const options = useMemo(() => {
     const normalize = (value: string) => value.trim().replace(/\s+/g, ' ');
-    const displayOption = (value: string) => value.match(/\(([^()]*)\)\s*$/)?.[1] || value;
     const unique = (values: string[]) => [...new Map(values.map((value) => [normalize(value), value])).values()]
       .filter((value) => normalize(value) !== normalize(correctAnswer));
     if (exerciseType === 'meaning') {
-      const curated = unique((word.options || []).map(displayOption));
-      const sameLesson = unique(lesson.words.filter((item) => item.id !== word.id).map((item) => item.bengaliMeaning));
-      const broaderPool = unique(wordPool.filter((item) => item.id !== word.id).map((item) => item.bengaliMeaning));
-      return [correctAnswer, ...[...curated, ...sameLesson, ...broaderPool].slice(0, 3)].sort(() => Math.random() - 0.5);
+      return getMeaningOptions(word, wordPool);
     }
     const values = wordPool.filter((item) => item.id !== word.id).map((item) => exerciseType === 'arabic' ? item.arabic : item.transliteration);
     return [correctAnswer, ...unique(values).slice(0, 3)].sort(() => Math.random() - 0.5);
-  }, [correctAnswer, exerciseType, lesson.id, lesson.words, word.id, word.options, wordPool]);
+  }, [correctAnswer, exerciseType, lesson.id, lesson.words, word, wordPool]);
   const promptTitle = exerciseType === 'meaning' ? 'শব্দটির অর্থ কী?' : exerciseType === 'arabic' ? 'আরবিতে কোনটি?' : 'উচ্চারণটি বেছে নিন';
   const exerciseLabel = exerciseType === 'meaning' ? 'অর্থ মিলান' : exerciseType === 'arabic' ? 'Arabic recall' : 'উচ্চারণ মিলান';
   const promptText = exerciseType === 'arabic' ? word.bengaliMeaning : word.arabic;

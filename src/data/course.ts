@@ -19,16 +19,25 @@ type RawWord = {
   root?: string;
   part_of_speech?: PartOfSpeech;
   option_group?: string;
-  example?: Word['context'];
+  example?: {
+    arabic: string;
+    translation?: string;
+    translation_bn?: string;
+    translation_en?: string;
+    reference: string;
+  };
 };
 
-export const lessons: Lesson[] = rawCourse.lessons.map((lesson) => ({
+type RawLesson = { id: number; day: string; title: string; description?: string; words: RawWord[] };
+
+export const lessons: Lesson[] = (rawCourse.lessons as RawLesson[]).map((lesson) => ({
   id: `foundations-${String(lesson.id).padStart(2, '0')}`,
   number: lesson.id,
   title: lesson.title,
   subtitle: lesson.day,
   status: lesson.id === 1 ? 'current' : 'locked',
-  words: (lesson.words as RawWord[]).map((word) => ({
+  reviewStatus: lesson.words.every((word) => word.source_page && word.source_word_number && word.example?.translation_bn && word.example?.translation_en) ? 'verified' : 'needs_review',
+  words: lesson.words.map((word) => ({
     id: `word-${word.id}`,
     arabic: word.arabic,
     transliteration: word.spelling,
@@ -40,6 +49,11 @@ export const lessons: Lesson[] = rawCourse.lessons.map((lesson) => ({
     optionGroup: word.option_group || semanticGroupForWordId(word.id),
     options: word.options,
     ...splitMeaning(word.correct_meaning),
-    ...(word.example ? { context: word.example } : {}),
+    ...(word.example ? { context: {
+      arabic: word.example.arabic,
+      translationBn: word.example.translation_bn || '',
+      translationEn: word.example.translation_en || word.example.translation || '',
+      reference: word.example.reference,
+    } } : {}),
   })),
 }));

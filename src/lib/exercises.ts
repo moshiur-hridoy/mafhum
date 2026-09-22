@@ -33,12 +33,14 @@ const shuffle = <T,>(values: T[]) => values
 
 export function getMeaningOptions(word: Word, wordPool: Word[]): string[] {
   const group = word.optionGroup || semanticGroupForWordId(word.id);
+  const curatedOptions = uniqueExcluding((word.options || []).map(displayOption), word.bengaliMeaning);
+  if (curatedOptions.length >= 3) return shuffle([word.bengaliMeaning, ...curatedOptions.slice(0, 3)]);
+
   const relatedMeanings = wordPool
     .filter((item) => item.id !== word.id && (item.optionGroup || semanticGroupForWordId(item.id)) === group)
     .map((item) => item.bengaliMeaning);
   const fallbackMeanings = wordPool.filter((item) => item.id !== word.id).map((item) => item.bengaliMeaning);
-  const legacyOptions = (word.options || []).map(displayOption);
-  const distractors = uniqueExcluding([...relatedMeanings, ...legacyOptions, ...fallbackMeanings], word.bengaliMeaning).slice(0, 3);
+  const distractors = uniqueExcluding([...curatedOptions, ...relatedMeanings, ...fallbackMeanings], word.bengaliMeaning).slice(0, 3);
 
   return shuffle([word.bengaliMeaning, ...distractors]);
 }

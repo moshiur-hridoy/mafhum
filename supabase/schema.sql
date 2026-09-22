@@ -17,10 +17,19 @@ create table if not exists public.words (
   meaning text not null,
   bengali_meaning text not null,
   options text[] not null default '{}',
+  option_group text,
+  source_word_number integer,
+  source_page integer,
+  occurrence_count integer,
+  root text,
+  part_of_speech text check (part_of_speech in ('noun', 'verb', 'particle')),
+  review_status text not null default 'needs_review' check (review_status in ('needs_review', 'verified')),
   audio_url text,
   audio_verified boolean not null default false,
   context_arabic text,
   context_translation text,
+  context_translation_bn text,
+  context_translation_en text,
   context_reference text,
   context_verified boolean not null default false,
   gender text,
@@ -33,6 +42,8 @@ create table if not exists public.lessons (
   number integer not null unique,
   title text not null,
   subtitle text not null,
+  description text,
+  review_status text not null default 'needs_review' check (review_status in ('needs_review', 'verified')),
   created_at timestamptz not null default now()
 );
 
@@ -86,10 +97,21 @@ create table if not exists public.lesson_attempts (
 -- Keep an existing project upgrade-safe when this schema is re-run.
 alter table public.words add column if not exists audio_url text;
 alter table public.words add column if not exists audio_verified boolean not null default false;
+alter table public.words add column if not exists option_group text;
+alter table public.words add column if not exists source_word_number integer;
+alter table public.words add column if not exists source_page integer;
+alter table public.words add column if not exists occurrence_count integer;
+alter table public.words add column if not exists root text;
+alter table public.words add column if not exists part_of_speech text;
+alter table public.words add column if not exists review_status text not null default 'needs_review';
 alter table public.words add column if not exists context_arabic text;
 alter table public.words add column if not exists context_translation text;
+alter table public.words add column if not exists context_translation_bn text;
+alter table public.words add column if not exists context_translation_en text;
 alter table public.words add column if not exists context_reference text;
 alter table public.words add column if not exists context_verified boolean not null default false;
+alter table public.lessons add column if not exists description text;
+alter table public.lessons add column if not exists review_status text not null default 'needs_review';
 alter table public.user_progress add column if not exists learning_goal text;
 alter table public.user_progress add column if not exists last_active_date date;
 

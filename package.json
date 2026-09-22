@@ -7,7 +7,8 @@
     "dev": "vite --port 3000",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 3000",
-    "validate:content": "node scripts/validate-course.mjs"
+    "validate:content": "node scripts/validate-course.mjs",
+    "supabase:seed:generate": "node scripts/generate-supabase-seed.mjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.12.0",

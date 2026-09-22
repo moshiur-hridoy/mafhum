@@ -17,7 +17,8 @@ export interface Word {
   audioUrl?: string;
   context?: {
     arabic: string;
-    translation: string;
+    translationBn: string;
+    translationEn: string;
     reference: string;
   };
   combinations?: string[];
@@ -29,6 +30,7 @@ export interface Lesson {
   title: string;
   subtitle: string;
   status: 'completed' | 'current' | 'locked';
+  reviewStatus?: 'needs_review' | 'verified';
   words: Word[];
 }
 

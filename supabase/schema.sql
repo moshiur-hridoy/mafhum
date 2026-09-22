@@ -21,6 +21,7 @@ create table if not exists public.words (
   context_arabic text,
   context_translation text,
   context_reference text,
+  context_verified boolean not null default false,
   gender text,
   source text,
   created_at timestamptz not null default now()
@@ -85,6 +86,7 @@ alter table public.words add column if not exists audio_url text;
 alter table public.words add column if not exists context_arabic text;
 alter table public.words add column if not exists context_translation text;
 alter table public.words add column if not exists context_reference text;
+alter table public.words add column if not exists context_verified boolean not null default false;
 alter table public.user_progress add column if not exists learning_goal text;
 
 create index if not exists word_progress_review_idx on public.word_progress(user_id, next_review_at);

@@ -16,68 +16,118 @@
       "words": [
         {
           "id": 1,
-          "arabic": "هَذَا",
-          "spelling": "Hādhā",
-          "correct_meaning": "This (এটা)",
+          "arabic": "اللَّهُ",
+          "spelling": "Al-lah",
+          "correct_meaning": "Allah (আল্লাহ)",
           "options": [
-            "That (ওটা)",
-            "These (এইসকল)",
-            "Who (কে)"
+            "Satan (শয়তান)",
+            "He (সে)",
+            "They (তারা)"
           ],
-          "gender": "Male, Singular",
-          "source": "curated-100"
+          "source_word_number": 1,
+          "source_page": 8,
+          "occurrence_count": 2550,
+          "root": "أ ل ه",
+          "part_of_speech": "noun",
+          "option_group": "core-quranic-words",
+          "example": {
+            "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+            "translation": "I seek refuge in Allah from Satan, the outcast.",
+            "reference": "Book example"
+          },
+          "source": "understand-quran-125-words"
         },
         {
           "id": 2,
-          "arabic": "هَـذِهِ",
-          "spelling": "Hādhihi",
-          "correct_meaning": "This (এটা)",
+          "arabic": "الشَّيْطَانُ",
+          "spelling": "Ash-shaytaan",
+          "correct_meaning": "Satan (শয়তান)",
           "options": [
-            "That (ওটা)",
-            "Those (সেগুলো)",
-            "Where (কোথায়)"
+            "Allah (আল্লাহ)",
+            "He (সে)",
+            "They (তারা)"
           ],
-          "gender": "Female, Singular",
-          "source": "curated-100"
+          "source_word_number": 2,
+          "source_page": 9,
+          "occurrence_count": 88,
+          "root": "ش ط ن",
+          "part_of_speech": "noun",
+          "option_group": "core-quranic-words",
+          "example": {
+            "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+            "translation": "I seek refuge in Allah from Satan, the outcast.",
+            "reference": "Book example"
+          },
+          "source": "understand-quran-125-words"
         },
         {
           "id": 3,
-          "arabic": "هَـؤُلآءِ",
-          "spelling": "Hā'ulā'i",
-          "correct_meaning": "These (এইসকল)",
+          "arabic": "هُوَ",
+          "spelling": "Huwa",
+          "correct_meaning": "He (সে)",
           "options": [
-            "That (ওটা)",
-            "This (এটা)",
-            "You (তুমি)"
+            "Allah (আল্লাহ)",
+            "Satan (শয়তান)",
+            "They (তারা)"
           ],
-          "gender": "Plural",
-          "source": "curated-100"
+          "source_word_number": 3,
+          "source_page": 10,
+          "occurrence_count": 481,
+          "root": "ه و",
+          "part_of_speech": "noun",
+          "option_group": "core-quranic-words",
+          "example": {
+            "arabic": "قُلْ هُوَ اللَّهُ أَحَدٌ",
+            "translation": "Say, He is Allah, the One.",
+            "reference": "Qur'an 112:1"
+          },
+          "source": "understand-quran-125-words"
         },
         {
           "id": 4,
-          "arabic": "ذَلِكَ",
-          "spelling": "Dhālika",
-          "correct_meaning": "That (যাহা, যে)",
+          "arabic": "هُمْ",
+          "spelling": "Hum",
+          "correct_meaning": "They (তারা)",
           "options": [
-            "This (এটা)",
-            "These (এইসকল)",
-            "How (কেমন)"
+            "Allah (আল্লাহ)",
+            "Satan (শয়তান)",
+            "He (সে)"
           ],
-          "gender": "Male, Singular",
-          "source": "curated-100"
+          "source_word_number": 4,
+          "source_page": 11,
+          "occurrence_count": 444,
+          "root": "ه م",
+          "part_of_speech": "noun",
+          "option_group": "core-quranic-words",
+          "example": {
+            "arabic": "أُولَٰئِكَ أَصْحَابُ الْجَنَّةِ هُمْ فِيهَا خَالِدُونَ",
+            "translation": "Those are the companions of Paradise; they will abide therein.",
+            "reference": "Qur'an 2:82"
+          },
+          "source": "understand-quran-125-words"
         },
         {
           "id": 5,
-          "arabic": "تِلْكَ",
-          "spelling": "Tilka",
-          "correct_meaning": "That (যাহা, যে)",
+          "arabic": "أَنْتَ",
+          "spelling": "Anta",
+          "correct_meaning": "You (তুমি)",
           "options": [
-            "This (এটা)",
-            "These (এইসকল)",
-            "What (কী)"
+            "Allah (আল্লাহ)",
+            "Satan (শয়তান)",
+            "He (সে)"
           ],
-          "gender": "Female, Singular",
-          "source": "curated-100"
+          "source_word_number": 5,
+          "source_page": 12,
+          "occurrence_count": 81,
+          "root": "أ ن ت",
+          "part_of_speech": "noun",
+          "option_group": "core-quranic-words",
+          "example": {
+            "arabic": "لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
+            "translation": "There is no god except You; glory be to You! Indeed, I was among the wrongdoers.",
+            "reference": "Qur'an 21:87"
+          },
+          "source": "understand-quran-125-words"
         }
       ],
       "word_count": 5

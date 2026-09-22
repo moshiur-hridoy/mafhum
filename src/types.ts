@@ -1,9 +1,16 @@
+export type PartOfSpeech = 'noun' | 'verb' | 'particle';
+
 export interface Word {
   id: string;
   arabic: string;
   transliteration: string;
   meaning: string;
   bengaliMeaning: string;
+  sourceWordNumber?: number;
+  sourcePage?: number;
+  occurrenceCount?: number;
+  root?: string;
+  partOfSpeech?: PartOfSpeech;
   options?: string[];
   optionGroup?: string;
   example?: string;
@@ -13,6 +20,7 @@ export interface Word {
     translation: string;
     reference: string;
   };
+  combinations?: string[];
 }
 
 export interface Lesson {

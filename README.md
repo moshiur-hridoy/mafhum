@@ -22,6 +22,8 @@ npm run dev
 4. একই editor-এ [`supabase/seed.sql`](supabase/seed.sql) রান করুন—এতে ২৫ lesson এবং ১২৫টি word insert হবে।
 5. `audio_url` এবং context columns-এ reviewed content যোগ করুন; empty থাকলে app safe browser-audio fallback ব্যবহার করবে।
 6. Signed-in user থাকলে app progress Supabase-এ load ও sync করবে।
+7. Google sign-in চালু করতে Supabase Dashboard-এর Authentication → Providers → Google-এ provider enable করুন। Google Cloud-এর Web OAuth client-এ local origin (`http://localhost:3000`) এবং production origin-কে Authorized JavaScript origins হিসেবে দিন।
+8. Supabase Authentication → URL Configuration-এ Site URL production origin দিন এবং app-এর local ও production origins Redirect URLs allow list-এ যোগ করুন। Supabase যে Auth callback URL দেখাবে, সেটিই Google Cloud-এর Authorized redirect URIs-এ বসান।
 
 ## Product foundation
 
@@ -32,7 +34,7 @@ npm run dev
 - Review queue, mastery-aware dashboard analytics এবং achievement milestones
 - Arabic pronunciation button with verified audio URL support and browser fallback
 - Three rotating practice types: meaning, Arabic recall এবং transliteration
-- Optional Supabase magic-link account for cross-device progress loading
+- Optional Supabase Google OAuth or magic-link account for cross-device progress loading
 - Local-first progress fallback
 - Responsive premium dashboard
 - Lesson path, XP, streak, hearts, daily goal

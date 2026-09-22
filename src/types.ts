@@ -4,7 +4,14 @@ export interface Word {
   transliteration: string;
   meaning: string;
   bengaliMeaning: string;
+  options?: string[];
   example?: string;
+  audioUrl?: string;
+  context?: {
+    arabic: string;
+    translation: string;
+    reference: string;
+  };
 }
 
 export interface Lesson {
@@ -15,3 +22,31 @@ export interface Lesson {
   status: 'completed' | 'current' | 'locked';
   words: Word[];
 }
+
+export type MasteryStage = 'new' | 'learning' | 'familiar' | 'mastered';
+
+export interface WordProgress {
+  wordId: string;
+  lessonId: string;
+  stage: MasteryStage;
+  correctCount: number;
+  incorrectCount: number;
+  repetitions: number;
+  intervalDays: number;
+  nextReviewAt: string;
+  lastReviewedAt: string | null;
+}
+
+export interface LessonAttempt {
+  id: string;
+  lessonId: string;
+  passed: boolean;
+  totalWords: number;
+  correctWords: number;
+  mistakes: number;
+  accuracy: number;
+  xpEarned: number;
+  completedAt: string;
+}
+
+export type LearningGoal = 'understand-quran' | 'daily-five' | 'remember-words';

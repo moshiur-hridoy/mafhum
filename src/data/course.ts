@@ -16,6 +16,7 @@ export const lessons: Lesson[] = rawCourse.lessons.map((lesson) => ({
     id: `word-${word.id}`,
     arabic: word.arabic,
     transliteration: word.spelling,
+    options: word.options,
     ...splitMeaning(word.correct_meaning),
   })),
 }));

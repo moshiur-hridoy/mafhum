@@ -27,6 +27,11 @@ npm run dev
 - React + TypeScript + Vite
 - Redux Toolkit for learning state
 - Supabase client, ১২৫-word seed এবং RLS-ready schema
+- Word-level mastery history, spaced-review timestamps এবং lesson-attempt tracking
+- Review queue, mastery-aware dashboard analytics এবং achievement milestones
+- Arabic pronunciation button with verified audio URL support and browser fallback
+- Three rotating practice types: meaning, Arabic recall এবং transliteration
+- Optional Supabase magic-link account for cross-device progress loading
 - Local-first progress fallback
 - Responsive premium dashboard
 - Lesson path, XP, streak, hearts, daily goal
@@ -34,8 +39,6 @@ npm run dev
 
 ## Next build slices
 
-1. Supabase Auth এবং cross-device progress sync
-2. Auth UI এবং first-time user onboarding
-3. Review queue এবং spaced repetition
-4. Multiple exercise types, audio এবং verse context
-5. Achievements, leaderboard এবং analytics
+1. Curate and verify the 125-word ayah context/audio dataset
+2. Add richer exercise variants and adaptive difficulty
+3. Add a consent-based social layer only if the product needs it

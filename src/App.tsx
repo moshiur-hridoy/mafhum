@@ -1,13 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Flame, Heart, Lock, Sparkles, Trophy, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
+import { ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Heart, Lock, RefreshCw, Sparkles, Trophy, Volume2, X, Zap } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from './hooks';
-import { answerQuestion, completeLesson, restoreHearts } from './store';
+import { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, restoreHearts, setLearningGoal } from './store';
 import { lessons as localLessons } from './data/course';
 import { loadLessons } from './lib/curriculum';
-import type { Lesson } from './types';
+import { getDueReviewItems, getLearnedWordCount } from './lib/review';
+import { loadRemoteProgress } from './lib/progressSync';
+import { playClickSound, playCorrectSound, playIncorrectSound } from './lib/sound';
+import { playWordAudio } from './lib/audio';
+import { supabase } from './lib/supabase';
+import type { LearningGoal, Lesson, Word } from './types';
 
-type View = 'home' | 'practice' | 'complete';
+type View = 'home' | 'practice' | 'exam' | 'complete' | 'review' | 'review-complete';
 type Feedback = { correct: boolean; answer: string } | null;
+type ExerciseType = 'meaning' | 'arabic' | 'transliteration';
+
+const exerciseTypeFor = (index: number): ExerciseType => index % 3 === 1 ? 'arabic' : index % 3 === 2 ? 'transliteration' : 'meaning';
 
 const lessonDescription = (lesson: Lesson) => lesson.number === 1
   ? 'কুরআনের সবচেয়ে পরিচিত শব্দ দিয়ে আপনার শেখার যাত্রা শুরু করুন।'
@@ -21,26 +29,158 @@ function StreakCard({ streak }: { streak: number }) {
   </section>;
 }
 
-function LessonOverview({ lesson }: { lesson: Lesson }) {
+function LessonOverview({ lesson, lessonCount, exerciseCount }: { lesson: Lesson; lessonCount: number; exerciseCount: number }) {
   return <section className="lesson-overview">
     <div className="lesson-visual"><div className="visual-glow" /><BookOpen size={60} strokeWidth={1.4} /><span className="visual-sparkle sparkle-one">✦</span><span className="visual-sparkle sparkle-two">✦</span></div>
     <div className="lesson-copy"><span className="overline">Lesson {String(lesson.number).padStart(2, '0')}</span><h1>{lesson.title}</h1><p>{lessonDescription(lesson)}</p></div>
+    <div className="lesson-meta" aria-label="Course summary"><span><BookOpen size={18} strokeWidth={1.8} /> {lessonCount} Lessons</span><span><Sparkles size={18} strokeWidth={1.8} /> {exerciseCount} Exercises</span></div>
   </section>;
+}
+
+function ReviewCard({ dueCount, learnedCount, onStart }: { dueCount: number; learnedCount: number; onStart: () => void }) {
+  return <section className="review-card"><div className="review-card-icon"><RefreshCw size={21} /></div><div className="review-card-copy"><span className="overline">Spaced review</span><h2>{dueCount ? `${dueCount}টি শব্দ review বাকি` : learnedCount ? 'পরের review-এর জন্য প্রস্তুত থাকুন' : 'Review শুরু হবে শিগগিরই'}</h2><p>{dueCount ? 'আজকের শেখা শব্দগুলো আবার recall করে memory শক্ত করুন।' : learnedCount ? 'শেখা শব্দগুলো schedule অনুযায়ী আবার ফিরে আসবে।' : 'প্রথম lesson শেষ করলে আপনার review queue তৈরি হবে।'}</p></div><button type="button" className="secondary-button review-start" disabled={!dueCount} onClick={onStart}>{dueCount ? 'Review করুন' : 'কোনো review নেই'} <ArrowRight size={15} /></button></section>;
+}
+
+function AccountCard({ userEmail, onOpen, onSignOut }: { userEmail: string | null; onOpen: () => void; onSignOut: () => void }) {
+  return <section className="account-card"><div className="account-card-copy"><span className="overline">Your learning space</span><h2>{userEmail ? 'Progress synced' : 'Save your progress'}</h2><p>{userEmail ? userEmail : 'Sign in to keep your XP, streak and word mastery across devices.'}</p></div>{userEmail ? <button type="button" className="secondary-button account-button" onClick={onSignOut}>Log out</button> : <button type="button" className="primary-button account-button" onClick={onOpen}>Sign in <ArrowRight size={15} /></button>}</section>;
+}
+
+function AuthDialog({ email, message, userEmail, onEmailChange, onSubmit, onClose, onSignOut }: { email: string; message: string; userEmail: string | null; onEmailChange: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void; onSignOut: () => void }) {
+  return <div className="auth-overlay" role="presentation" onMouseDown={onClose}><div className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title" onMouseDown={(event) => event.stopPropagation()}><button className="auth-close" type="button" aria-label="Close" onClick={onClose}><X size={18} /></button><span className="overline">Mafhum account</span><h2 id="auth-title">আপনার learning progress save করুন</h2>{userEmail ? <><p>আপনি signed in আছেন:</p><strong className="auth-email">{userEmail}</strong><button className="secondary-button auth-submit" type="button" onClick={onSignOut}>Log out</button></> : <form onSubmit={onSubmit}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" value={email} onChange={(event) => onEmailChange(event.target.value)} placeholder="you@example.com" required /><button className="primary-button auth-submit" type="submit">Magic link পাঠান <ArrowRight size={16} /></button></form>}{message && <p className="auth-message" role="status">{message}</p>}<small>Account না করলেও আপনি local mode-এ continue করতে পারবেন।</small></div></div>;
+}
+
+function Onboarding({ selectedGoal, onSelect, onFinish }: { selectedGoal: LearningGoal | null; onSelect: (goal: LearningGoal) => void; onFinish: (goal: LearningGoal | null) => void }) {
+  const goals: { id: LearningGoal; title: string; description: string }[] = [
+    { id: 'understand-quran', title: 'কুরআন বুঝতে চাই', description: 'Common Arabic শব্দ বুঝে আয়াতের meaning ধরতে চাই।' },
+    { id: 'daily-five', title: 'প্রতিদিন ৫ মিনিট', description: 'ছোট, consistent habit দিয়ে এগোতে চাই।' },
+    { id: 'remember-words', title: 'শব্দ মনে রাখতে চাই', description: 'Review ও repetition দিয়ে long-term memory তৈরি করতে চাই।' },
+  ];
+  return <div className="onboarding-overlay"><div className="onboarding-dialog"><div className="onboarding-mark">م</div><span className="overline">Welcome to Mafhum</span><h2>আপনি কীভাবে শিখতে চান?</h2><p>আপনার goal অনুযায়ী আমরা learning journey সাজাব। পরে Settings থেকে বদলানো যাবে।</p><div className="goal-list">{goals.map((goal) => <button key={goal.id} type="button" className={selectedGoal === goal.id ? 'selected' : ''} onClick={() => onSelect(goal.id)}><span className="goal-radio" /> <span><strong>{goal.title}</strong><small>{goal.description}</small></span></button>)}</div><button className="primary-button onboarding-continue" disabled={!selectedGoal} onClick={() => selectedGoal && onFinish(selectedGoal)}>শুরু করি <ArrowRight size={17} /></button><button className="onboarding-skip" type="button" onClick={() => onFinish(null)}>এখন skip করুন</button></div></div>;
 }
 
 function LessonPath({ lessons, selectedId, completedIds, onSelect, onStart }: { lessons: Lesson[]; selectedId: string; completedIds: string[]; onSelect: (lesson: Lesson, status: Lesson['status']) => void; onStart: (lesson: Lesson) => void }) {
   const completed = new Set(completedIds);
-  return <section className="path-panel"><div className="path-heading"><div><span className="overline">Basic course</span><h2>কুরআনের ১২৫টি শব্দ</h2></div><span className="path-count">{completedIds.length} / 25</span></div><div className="path-list">{lessons.map((lesson, index) => { const status: Lesson['status'] = completed.has(lesson.id) ? 'completed' : index === 0 || completed.has(lessons[index - 1].id) ? 'current' : 'locked'; return <div key={lesson.id} className={`path-item ${status} ${selectedId === lesson.id ? 'selected' : ''}`} aria-disabled={status === 'locked'} onClick={() => status !== 'locked' && onSelect({ ...lesson, status }, status)}><span className="path-node">{status === 'completed' ? <Check size={16} /> : status === 'locked' ? <Lock size={14} /> : lesson.number}</span><span className="path-copy"><small>LESSON {String(lesson.number).padStart(2, '0')} · {lesson.words.length} শব্দ</small><strong>{lesson.title}</strong><em>{lesson.subtitle}</em></span>{status === 'current' && <button type="button" className="path-start" onClick={(event) => { event.stopPropagation(); onStart({ ...lesson, status }); }}>শুরু করুন <ArrowRight size={15} /></button>}<ChevronRight size={17} className="path-arrow" /></div>; })}</div></section>;
+  return <section className="path-panel"><div className="path-heading"><div><span className="overline">Basic course</span><h2>কুরআনের ১২৫টি শব্দ</h2></div><span className="path-count">{completedIds.length} / 25</span></div><div className="path-list">{lessons.map((lesson, index) => { const status: Lesson['status'] = completed.has(lesson.id) ? 'completed' : index === 0 || completed.has(lessons[index - 1].id) ? 'current' : 'locked'; return <div key={lesson.id} className={`path-item ${status} ${selectedId === lesson.id ? 'selected' : ''}`} aria-disabled={status === 'locked'} onClick={() => status !== 'locked' && onSelect({ ...lesson, status }, status)}><span className="path-node">{status === 'completed' ? <Check size={16} /> : status === 'locked' ? <Lock size={14} /> : lesson.number}</span><span className="path-copy"><small>LESSON {String(lesson.number).padStart(2, '0')} · {lesson.words.length} শব্দ</small><strong>{lesson.title}</strong><em>{lesson.subtitle}</em></span>{status !== 'locked' && <button type="button" className={`path-start ${status === 'completed' ? 'secondary' : ''}`} onClick={(event) => { event.stopPropagation(); onStart({ ...lesson, status }); }}>{status === 'completed' ? 'আবার করুন' : 'শুরু করুন'} <ArrowRight size={15} /></button>}<ChevronRight size={17} className="path-arrow" /></div>; })}</div></section>;
 }
 
-function Practice({ lesson, wordIndex, selected, onAnswer, onContinue, onExit }: { lesson: Lesson; wordIndex: number; selected: Feedback; onAnswer: (answer: string) => void; onContinue: () => void; onExit: () => void }) {
+function LearningStats({ completedCount, learnedCount, masteredCount, accuracy, streak, xp, attempts }: { completedCount: number; learnedCount: number; masteredCount: number; accuracy: number; streak: number; xp: number; attempts: number }) {
+  const badges = [
+    { label: 'First steps', unlocked: completedCount >= 1 },
+    { label: '10 words', unlocked: learnedCount >= 10 },
+    { label: 'Perfect exam', unlocked: accuracy === 100 && attempts > 0 },
+    { label: '7 day streak', unlocked: streak >= 7 },
+  ];
+  return <section className="learning-stats"><div className="stats-heading"><div><span className="overline">Your progress</span><h2>শেখার snapshot</h2></div><strong>{xp} XP</strong></div><div className="stats-grid"><div><strong>{learnedCount}</strong><small>words learned</small></div><div><strong>{masteredCount}</strong><small>mastered</small></div><div><strong>{accuracy}%</strong><small>avg accuracy</small></div></div><div className="achievement-row"><span className="overline">Achievements</span><div>{badges.map((badge) => <span key={badge.label} className={badge.unlocked ? 'unlocked' : ''}>{badge.unlocked ? <Check size={13} /> : <Lock size={12} />} {badge.label}</span>)}</div></div></section>;
+}
+
+function Practice({ lesson, wordIndex, exerciseType, selected, selectedOption, wordPool, hearts, onAnswer, onCheck, onContinue, onExit }: { lesson: Lesson; wordIndex: number; exerciseType: ExerciseType; selected: Feedback; selectedOption: string | null; wordPool: Word[]; hearts: number; onAnswer: (answer: string) => void; onCheck: () => void; onContinue: () => void; onExit: () => void }) {
   const word = lesson.words[wordIndex];
-  const options = useMemo(() => [word.bengaliMeaning, ...lesson.words.filter((item) => item.id !== word.id).slice(0, 2).map((item) => item.bengaliMeaning)].sort(() => Math.random() - 0.5), [lesson, word]);
-  return <section className="practice-screen"><button className="back-link" onClick={onExit}><ArrowLeft size={16} /> শেখার পথে ফিরুন</button><div className="practice-heading"><div><span className="overline">{lesson.title}</span><h1>শব্দটির অর্থ কী?</h1></div><strong>{wordIndex + 1} / {lesson.words.length}</strong></div><div className="practice-progress"><span style={{ width: `${(wordIndex / lesson.words.length) * 100}%` }} /></div><div className="practice-card"><span className="exercise-pill">অর্থ মিলান</span><div className="practice-word"><strong>{word.arabic}</strong><span>{word.transliteration}</span></div><div className="answer-grid">{options.map((option) => <button key={option} className={selected ? option === word.bengaliMeaning ? 'correct' : option === selected.answer ? 'wrong' : '' : ''} disabled={Boolean(selected)} onClick={() => onAnswer(option)}>{option}</button>)}</div>{selected && <div className={`answer-feedback ${selected.correct ? 'success' : 'error'}`}>{selected.correct ? 'সঠিক উত্তর! +10 XP' : `সঠিক উত্তর: ${word.bengaliMeaning}`}</div>}<button className="primary-button continue-button" hidden={!selected} onClick={onContinue}>পরের শব্দ <ArrowRight size={17} /></button></div></section>;
+  const correctAnswer = exerciseType === 'meaning' ? word.bengaliMeaning : exerciseType === 'arabic' ? word.arabic : word.transliteration;
+  const options = useMemo(() => {
+    const normalize = (value: string) => value.trim().replace(/\s+/g, ' ');
+    const displayOption = (value: string) => value.match(/\(([^()]*)\)\s*$/)?.[1] || value;
+    const unique = (values: string[]) => [...new Map(values.map((value) => [normalize(value), value])).values()]
+      .filter((value) => normalize(value) !== normalize(correctAnswer));
+    if (exerciseType === 'meaning') {
+      const curated = unique((word.options || []).map(displayOption));
+      const sameLesson = unique(lesson.words.filter((item) => item.id !== word.id).map((item) => item.bengaliMeaning));
+      const broaderPool = unique(wordPool.filter((item) => item.id !== word.id).map((item) => item.bengaliMeaning));
+      return [correctAnswer, ...[...curated, ...sameLesson, ...broaderPool].slice(0, 3)].sort(() => Math.random() - 0.5);
+    }
+    const values = wordPool.filter((item) => item.id !== word.id).map((item) => exerciseType === 'arabic' ? item.arabic : item.transliteration);
+    return [correctAnswer, ...unique(values).slice(0, 3)].sort(() => Math.random() - 0.5);
+  }, [correctAnswer, exerciseType, lesson.id, lesson.words, word.id, word.options, wordPool]);
+  const promptTitle = exerciseType === 'meaning' ? 'শব্দটির অর্থ কী?' : exerciseType === 'arabic' ? 'আরবিতে কোনটি?' : 'উচ্চারণটি বেছে নিন';
+  const exerciseLabel = exerciseType === 'meaning' ? 'অর্থ মিলান' : exerciseType === 'arabic' ? 'Arabic recall' : 'উচ্চারণ মিলান';
+  const promptText = exerciseType === 'arabic' ? word.bengaliMeaning : word.arabic;
+  return <section className="practice-screen"><div className="practice-topbar"><button className="back-link" aria-label="শেখার পথে ফিরুন" onClick={onExit}><X size={24} /></button><div className="practice-progress"><span style={{ width: `${(wordIndex / lesson.words.length) * 100}%` }} /></div><div className="practice-lives"><Heart size={20} fill="currentColor" /><strong>{hearts}</strong></div></div><div className="practice-stage"><div className="practice-heading"><div><span className="overline">{lesson.title}</span><h1>{promptTitle}</h1></div><strong>{wordIndex + 1} / {lesson.words.length}</strong></div><div className="practice-card"><span className="exercise-pill">{exerciseLabel}</span><div className={`practice-word ${exerciseType === 'arabic' ? 'text-prompt' : ''}`}><div className="word-audio-row"><strong className={exerciseType === 'arabic' ? 'bengali-prompt' : ''}>{promptText}</strong><button className="audio-button" type="button" aria-label="আরবি উচ্চারণ শুনুন" onClick={() => playWordAudio(word)}><Volume2 size={20} /></button></div><span>{exerciseType === 'arabic' ? 'সঠিক Arabic word recall করুন' : word.transliteration}</span></div>{word.context && <div className="context-card"><span className="overline">Ayah context</span><strong>{word.context.arabic}</strong><p>{word.context.translation}</p><small>{word.context.reference}</small></div>}<div className="answer-grid">{options.map((option, index) => { const isCorrect = option === correctAnswer; const isSelected = selectedOption === option; const stateClass = selected ? isCorrect ? 'correct' : isSelected ? 'wrong' : '' : isSelected ? 'selected-choice' : ''; return <button key={option} className={stateClass} aria-pressed={isSelected} disabled={Boolean(selected)} onClick={() => onAnswer(option)}><span className="answer-index">{index + 1}</span><span>{option}</span>{selected && isCorrect && <Check size={18} className="answer-state-icon" strokeWidth={3} />}{selected && isSelected && !isCorrect && <X size={18} className="answer-state-icon" strokeWidth={3} />}</button>; })}</div></div></div><div className={`practice-bottom-tab ${selected ? selected.correct ? 'is-correct' : 'is-wrong' : ''}`}>{selected ? <div className="feedback-summary"><div className="feedback-icon">{selected.correct ? <Check size={28} strokeWidth={3} /> : <X size={28} strokeWidth={3} />}</div><div><strong>{selected.correct ? 'দারুণ!' : 'আবার চেষ্টা করুন'}</strong><span>{selected.correct ? 'সঠিক উত্তর! +10 XP' : `সঠিক উত্তর: ${correctAnswer}`}</span></div></div> : <div className="feedback-summary pending"><span>একটি উত্তর নির্বাচন করুন</span></div>}<div className="practice-actions"><button className="primary-button check-button" hidden={Boolean(selected)} disabled={!selectedOption} onClick={onCheck}>চেক করুন <Check size={18} /></button><button className="primary-button continue-button" hidden={!selected} onClick={onContinue}>পরের শব্দ <ArrowRight size={17} /></button></div></div></section>;
 }
 
-function Complete({ correct, total, streak, onBack }: { correct: number; total: number; streak: number; onBack: () => void }) {
-  return <section className="complete-screen"><div className="complete-card"><div className="complete-icon"><Trophy size={32} /></div><span className="overline">Lesson complete</span><h1>মাশাআল্লাহ! দারুণ করেছেন।</h1><p>আজকের পাঁচটি শব্দ আপনার শেখার পথে যোগ হয়েছে।</p><div className="result-grid"><div><strong>{correct}/{total}</strong><small>সঠিক</small></div><div><strong>+{correct * 10 + 25}</strong><small>XP earned</small></div><div><strong>{streak}</strong><small>দিন streak</small></div></div><button className="primary-button" onClick={onBack}>শেখার পথে ফিরুন <ArrowRight size={17} /></button></div></section>;
+type MatchCard = { id: string; wordId: string; matchKey: string; label: string };
+
+function LessonExam({ lesson, hearts, round, onComplete, onRetry, onFail, onExit }: { lesson: Lesson; hearts: number; round: number; onComplete: (passed: boolean, mistakes: number) => void; onRetry: () => void; onFail: (mistakes: number) => void; onExit: () => void }) {
+  const cards = useMemo(() => {
+    const normalize = (value: string) => value.trim().replace(/\s+/g, ' ');
+    const words = lesson.words.slice(0, 5);
+    const bangla: MatchCard[] = words.map((word) => ({ id: `bn-${word.id}`, wordId: word.id, matchKey: normalize(word.bengaliMeaning), label: word.bengaliMeaning }));
+    const arabic: MatchCard[] = words.map((word) => ({ id: `ar-${word.id}`, wordId: word.id, matchKey: normalize(word.bengaliMeaning), label: word.arabic }));
+    return { bangla: bangla.sort(() => Math.random() - 0.5), arabic: arabic.sort(() => Math.random() - 0.5) };
+  }, [lesson, round]);
+  const [selectedBangla, setSelectedBangla] = useState<string | null>(null);
+  const [selectedArabic, setSelectedArabic] = useState<string | null>(null);
+  const [matched, setMatched] = useState<string[]>([]);
+  const [wrongPair, setWrongPair] = useState<string[]>([]);
+  const [disabledBangla, setDisabledBangla] = useState<string[]>([]);
+  const [disabledArabic, setDisabledArabic] = useState<string[]>([]);
+  const [mistakeCount, setMistakeCount] = useState(0);
+  const [attemptFailed, setAttemptFailed] = useState(false);
+
+  useEffect(() => {
+    setSelectedBangla(null);
+    setSelectedArabic(null);
+    setMatched([]);
+    setWrongPair([]);
+    setDisabledBangla([]);
+    setDisabledArabic([]);
+    setMistakeCount(0);
+    setAttemptFailed(false);
+  }, [round]);
+
+  const evaluatePair = (banglaId: string, arabicId: string) => {
+    const bangla = cards.bangla.find((card) => card.id === banglaId);
+    const arabic = cards.arabic.find((card) => card.id === arabicId);
+    if (!bangla || !arabic) return;
+    if (bangla.matchKey === arabic.matchKey) {
+      const nextMatched = [...matched, bangla.id, arabic.id];
+      setMatched(nextMatched);
+      setSelectedBangla(null);
+      setSelectedArabic(null);
+      playCorrectSound();
+      const resolvedCards = nextMatched.length + disabledBangla.length * 2;
+      if (resolvedCards === cards.bangla.length * 2) {
+        window.setTimeout(() => onComplete(mistakeCount === 0, mistakeCount), 550);
+      }
+    } else {
+      const nextMistakeCount = mistakeCount + 1;
+      setWrongPair([bangla.id, arabic.id]);
+      setDisabledBangla((current) => [...current, bangla.id]);
+      setDisabledArabic((current) => [...current, arabic.id]);
+      setMistakeCount(nextMistakeCount);
+      playIncorrectSound();
+      if (nextMistakeCount >= 2) {
+        setAttemptFailed(true);
+        window.setTimeout(() => onFail(nextMistakeCount), 900);
+      } else {
+        window.setTimeout(() => {
+          setWrongPair([]);
+          setSelectedBangla(null);
+          setSelectedArabic(null);
+        }, 650);
+      }
+    }
+  };
+  const chooseBangla = (card: MatchCard) => { if (matched.includes(card.id) || disabledBangla.includes(card.id) || wrongPair.length || attemptFailed) return; playClickSound(); if (selectedArabic) evaluatePair(card.id, selectedArabic); else setSelectedBangla(card.id); };
+  const chooseArabic = (card: MatchCard) => { if (matched.includes(card.id) || disabledArabic.includes(card.id) || wrongPair.length || attemptFailed) return; playClickSound(); if (selectedBangla) evaluatePair(selectedBangla, card.id); else setSelectedArabic(card.id); };
+
+  const hasMistake = mistakeCount > 0;
+  const feedbackTitle = attemptFailed
+    ? mistakeCount >= 2 ? 'দুইবার ভুল হয়েছে' : 'এই attempt-এ pass হয়নি'
+    : hasMistake ? 'একটি ভুল হয়েছে' : 'মিলিয়ে দেখুন';
+  const feedbackText = attemptFailed
+    ? mistakeCount >= 2 ? 'এই lesson-এ আবার practice করে তারপর exam দিন।' : 'একবারও ভুল ছাড়া মিলাতে পারলেই next lesson unlock হবে।'
+    : hasMistake ? `ভুল: ${mistakeCount} / 2 · ভুল করা বাংলা card disabled হয়েছে।` : 'সব ৫টি জোড়া একবারও ভুল ছাড়া মিললে পরের lesson unlock হবে।';
+
+  return <section className="exam-screen"><div className="practice-topbar"><button className="back-link" aria-label="শেখার পথে ফিরুন" onClick={onExit}><X size={24} /></button><div className="practice-progress"><span style={{ width: '100%' }} /></div><div className="practice-lives"><Heart size={20} fill="currentColor" /><strong>{hearts}</strong></div></div><div className="exam-stage"><div className="exam-heading"><span className="overline">Lesson complete</span><h1>শব্দগুলো মিলান</h1><p>প্রতিটি বাংলা অর্থের সঙ্গে সঠিক আরবি শব্দটি মিলান। একবারও ভুল ছাড়া শেষ করলেই next lesson খুলবে।</p></div><div className="matching-board"><div className="matching-column">{cards.bangla.map((card, index) => { const isDisabled = disabledBangla.includes(card.id); return <button key={card.id} type="button" className={`match-card ${selectedBangla === card.id ? 'selected-choice' : ''} ${matched.includes(card.id) ? 'matched' : ''} ${isDisabled ? 'disabled' : ''} ${wrongPair.includes(card.id) ? 'wrong' : ''}`} disabled={matched.includes(card.id) || isDisabled || attemptFailed} onClick={() => chooseBangla(card)}><span className="answer-index">{index + 1}</span><span>{card.label}</span>{matched.includes(card.id) && <Check size={18} />}{isDisabled && <X size={18} />}</button>; })}</div><div className="matching-column">{cards.arabic.map((card, index) => { const isDisabled = disabledArabic.includes(card.id); return <button key={card.id} type="button" className={`match-card arabic-match ${selectedArabic === card.id ? 'selected-choice' : ''} ${matched.includes(card.id) ? 'matched' : ''} ${isDisabled ? 'disabled' : ''} ${wrongPair.includes(card.id) ? 'wrong' : ''}`} disabled={matched.includes(card.id) || isDisabled || attemptFailed} onClick={() => chooseArabic(card)}><span className="answer-index">{index + 1}</span><span>{card.label}</span>{matched.includes(card.id) && <Check size={18} />}{isDisabled && <X size={18} />}</button>; })}</div></div></div><div className={`practice-bottom-tab exam-bottom-tab ${hasMistake ? 'is-wrong' : ''}`}><div className="feedback-summary"><div className="feedback-icon">{hasMistake ? <X size={28} strokeWidth={3} /> : <Check size={28} strokeWidth={3} />}</div><div><strong>{feedbackTitle}</strong><span>{feedbackText}</span></div></div><div className="practice-actions">{attemptFailed && mistakeCount < 2 && <button className="primary-button retry-button" onClick={onRetry}>আবার চেষ্টা করুন <ArrowRight size={17} /></button>}</div></div></section>;
+}
+
+function Complete({ correct, total, passed, onContinue, onPracticeAgain }: { correct: number; total: number; passed: boolean; onContinue: () => void; onPracticeAgain: () => void }) {
+  const accuracy = Math.round((correct / total) * 100);
+  const totalXp = correct * 10 + (passed ? 25 : 0);
+  return <section className="complete-screen"><div className="complete-card"><div className={`complete-icon ${passed ? 'is-passed' : 'is-failed'}`}>{passed ? <Trophy size={32} /> : <X size={32} />}</div><span className="overline">{passed ? 'Lesson complete' : 'Exam not passed'}</span><h1>{passed ? 'Practice complete!' : 'আবার চেষ্টা করুন'}</h1><p>{passed ? 'মাশাআল্লাহ! আজকের পাঁচটি শব্দ আপনার শেখার পথে যোগ হয়েছে।' : 'একবারও ভুল ছাড়া match করলে তবেই পরের lesson unlock হবে।'}</p><div className="result-grid"><div className="result-stat xp-stat"><small>TOTAL XP</small><strong><Zap size={24} fill="currentColor" /> {totalXp}</strong></div><div className="result-stat accuracy-stat"><small>ACCURACY</small><strong><Check size={24} strokeWidth={3} /> {accuracy}%</strong></div></div></div><div className="complete-bottom-tab"><button className="secondary-button" onClick={onPracticeAgain}>Practice Again</button><button className="primary-button" disabled={!passed} onClick={onContinue}>Continue <ArrowRight size={17} /></button></div></section>;
+}
+
+function ReviewComplete({ reviewed, onBack }: { reviewed: number; onBack: () => void }) {
+  return <section className="review-complete-screen"><div className="review-complete-card"><div className="complete-icon is-passed"><Check size={32} strokeWidth={3} /></div><span className="overline">Daily review</span><h1>Review complete!</h1><p>{reviewed}টি শব্দ আবার recall করা হয়েছে। এই শব্দগুলো আপনার memory-তে আরও শক্ত হলো।</p><button className="primary-button" onClick={onBack}>শেখার পথে ফিরুন <ArrowRight size={17} /></button></div></section>;
 }
 
 export default function App() {
@@ -51,22 +191,79 @@ export default function App() {
   const [view, setView] = useState<View>('home');
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [wordIndex, setWordIndex] = useState(0);
+  const [examRound, setExamRound] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [selectedAnswer, setSelectedAnswer] = useState<Feedback>(null);
   const [correctAnswers, setCorrectAnswers] = useState(0);
+  const [lessonPassed, setLessonPassed] = useState(false);
+  const [reviewLessonIds, setReviewLessonIds] = useState<Record<string, string>>({});
+  const [exerciseType, setExerciseType] = useState<ExerciseType>('meaning');
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [authMessage, setAuthMessage] = useState('');
+  const [onboardingOpen, setOnboardingOpen] = useState(() => !localStorage.getItem('mafhum-onboarding-complete'));
+  const [onboardingGoal, setOnboardingGoal] = useState<LearningGoal | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => { loadLessons().then((loaded) => { setLessons(loaded); setSelectedLessonId((current) => loaded.some((lesson) => lesson.id === current) ? current : loaded[0].id); }); }, []);
+  useEffect(() => { loadRemoteProgress().then((remote) => { if (remote) dispatch(hydrateProgress(remote)); }); }, [dispatch]);
+  useEffect(() => { if (progress.learningGoal) { setOnboardingGoal(progress.learningGoal); setOnboardingOpen(false); localStorage.setItem('mafhum-onboarding-complete', 'true'); } }, [progress.learningGoal]);
+  useEffect(() => {
+    if (!supabase) return;
+    let mounted = true;
+    supabase.auth.getUser().then(({ data }) => { if (mounted) setUserEmail(data.user?.email || null); });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email || null);
+      if (session) void loadRemoteProgress().then((remote) => { if (remote) dispatch(hydrateProgress(remote)); });
+    });
+    return () => { mounted = false; listener.subscription.unsubscribe(); };
+  }, [dispatch]);
 
   const completed = new Set(progress.completedLessons);
   const selectedLesson = lessons.find((lesson) => lesson.id === selectedLessonId) || lessons[0];
+  const exerciseCount = lessons.reduce((total, lesson) => total + lesson.words.length, 0);
+  const wordPool = useMemo(() => lessons.flatMap((lesson) => lesson.words), [lessons]);
+  const dueReviewItems = useMemo(() => getDueReviewItems(lessons, progress.wordProgress), [lessons, progress.wordProgress]);
+  const learnedWordCount = useMemo(() => getLearnedWordCount(progress.wordProgress), [progress.wordProgress]);
+  const masteryValues = Object.values(progress.wordProgress);
+  const masteredWordCount = masteryValues.filter((word) => word.stage === 'mastered').length;
+  const totalWordAnswers = masteryValues.reduce((total, word) => total + word.correctCount + word.incorrectCount, 0);
+  const correctWordAnswers = masteryValues.reduce((total, word) => total + word.correctCount, 0);
+  const overallAccuracy = totalWordAnswers ? Math.round((correctWordAnswers / totalWordAnswers) * 100) : 0;
 
   const startLesson = (lesson: Lesson) => {
     if (!lesson.words.length || lesson.status === 'locked') return;
-    setActiveLesson(lesson); setWordIndex(0); setSelectedAnswer(null); setCorrectAnswers(0); setView('practice'); window.scrollTo({ top: 0, behavior: 'smooth' });
+    setActiveLesson(lesson); setWordIndex(0); setExamRound(0); setSelectedOption(null); setSelectedAnswer(null); setCorrectAnswers(0); setLessonPassed(false); setReviewLessonIds({}); setExerciseType(exerciseTypeFor(0)); setView('practice'); window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const chooseAnswer = (answer: string) => { if (selectedAnswer || !activeLesson) return; const correct = answer === activeLesson.words[wordIndex].bengaliMeaning; setSelectedAnswer({ correct, answer }); setCorrectAnswers((value) => value + (correct ? 1 : 0)); dispatch(answerQuestion({ correct })); };
-  const continuePractice = () => { if (!activeLesson) return; if (wordIndex === activeLesson.words.length - 1) { dispatch(completeLesson(activeLesson.id)); setSelectedLessonId(activeLesson.id); setView('complete'); } else { setWordIndex((value) => value + 1); setSelectedAnswer(null); } };
+  const startReview = () => { if (!dueReviewItems.length) return; setActiveLesson({ id: 'review-queue', number: 0, title: 'আজকের Review', subtitle: `${dueReviewItems.length}টি শব্দ`, status: 'current', words: dueReviewItems.map((item) => item.word) }); setReviewLessonIds(Object.fromEntries(dueReviewItems.map((item) => [item.word.id, item.lesson.id]))); setWordIndex(0); setSelectedOption(null); setSelectedAnswer(null); setCorrectAnswers(0); setExerciseType('meaning'); setView('review'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const chooseAnswer = (answer: string) => { if (selectedAnswer) return; setSelectedOption(answer); };
+  const checkAnswer = () => { if (selectedAnswer || !selectedOption || !activeLesson) return; const currentWord = activeLesson.words[wordIndex]; const correctAnswer = exerciseType === 'meaning' ? currentWord.bengaliMeaning : exerciseType === 'arabic' ? currentWord.arabic : currentWord.transliteration; const correct = selectedOption === correctAnswer; setSelectedAnswer({ correct, answer: selectedOption }); setCorrectAnswers((value) => value + (correct ? 1 : 0)); dispatch(answerQuestion({ correct, wordId: currentWord.id, lessonId: reviewLessonIds[currentWord.id] || activeLesson.id })); correct ? playCorrectSound() : playIncorrectSound(); };
+  const handleAppClick = (event: MouseEvent<HTMLDivElement>) => { if ((event.target as HTMLElement).closest('button')) playClickSound(); };
+  const continuePractice = () => { if (!activeLesson) return; if (wordIndex === activeLesson.words.length - 1) { setExamRound(0); setView('exam'); } else { const nextIndex = wordIndex + 1; setWordIndex(nextIndex); setExerciseType(exerciseTypeFor(nextIndex)); setSelectedOption(null); setSelectedAnswer(null); } };
+  const continueReview = () => { if (!activeLesson) return; if (wordIndex === activeLesson.words.length - 1) setView('review-complete'); else { setWordIndex((value) => value + 1); setSelectedOption(null); setSelectedAnswer(null); } };
+  const recordExamAttempt = (passed: boolean, mistakes: number) => { if (!activeLesson) return; const totalWords = Math.min(5, activeLesson.words.length); dispatch(recordLessonAttempt({ id: crypto.randomUUID(), lessonId: activeLesson.id, passed, totalWords, correctWords: Math.max(0, totalWords - mistakes), mistakes, accuracy: Math.round((Math.max(0, totalWords - mistakes) / totalWords) * 100), xpEarned: passed ? 25 : 0, completedAt: new Date().toISOString() })); };
+  const completeLessonExam = (passed: boolean, mistakes: number) => { if (!activeLesson) return; recordExamAttempt(passed, mistakes); if (passed) dispatch(completeLesson(activeLesson.id)); setLessonPassed(passed); setSelectedLessonId(activeLesson.id); setView('complete'); };
+  const retryLessonExam = () => setExamRound((value) => value + 1);
+  const failLessonExam = (mistakes: number) => { if (!activeLesson) return; recordExamAttempt(false, mistakes); setSelectedLessonId(activeLesson.id); setView('home'); };
+  const practiceAgain = () => { if (!activeLesson) return; setWordIndex(0); setExamRound(0); setSelectedOption(null); setSelectedAnswer(null); setCorrectAnswers(0); setReviewLessonIds({}); setExerciseType(exerciseTypeFor(0)); setView('practice'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const backToHome = () => { const next = lessons.find((lesson, index) => !completed.has(lesson.id) && (index === 0 || completed.has(lessons[index - 1].id))); if (next) setSelectedLessonId(next.id); setView('home'); };
+  const sendMagicLink = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!supabase) { setAuthMessage('Supabase configure করলে sign in চালু হবে।'); return; } const { error } = await supabase.auth.signInWithOtp({ email: authEmail, options: { emailRedirectTo: window.location.origin } }); setAuthMessage(error ? 'Email পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'আপনার email-এ magic link পাঠানো হয়েছে।'); };
+  const signOut = async () => { await supabase?.auth.signOut(); setAuthMessage(''); setAuthOpen(false); };
+  const finishOnboarding = (goal: LearningGoal | null) => { if (goal) { dispatch(setLearningGoal(goal)); setOnboardingGoal(goal); } localStorage.setItem('mafhum-onboarding-complete', 'true'); setOnboardingOpen(false); };
 
-  return <div className="app-frame"><header className="topbar"><div className="topbar-inner"><div className="logo-lockup"><div className="logo-mark">م</div><div><strong>মাফহুম</strong><span>Quran, made clear.</span></div></div><div className="header-stats"><span className="stat-streak"><Flame size={17} fill="currentColor" /> {progress.streak}</span><span className="stat-xp"><Sparkles size={17} fill="currentColor" /> {progress.xp} XP</span><span className="stat-hearts"><Heart size={17} fill="currentColor" /> {progress.hearts}</span><div className="profile-wrap"><button className={`profile-button ${profileOpen ? 'open' : ''}`} type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><img className="profile-image" src="/assets/profile-icon.svg" alt="" /><ChevronDown size={14} /></button>{profileOpen && <div className="profile-menu" role="menu"><button type="button" onClick={() => setProfileOpen(false)}>Settings</button><button type="button" onClick={() => setProfileOpen(false)}>About</button><button type="button" onClick={() => setProfileOpen(false)}>Help</button><div className="profile-divider" /><button type="button" className="logout-item" onClick={() => setProfileOpen(false)}>Log out</button></div>}</div></div></div></header><main className="page-wrap">{view === 'home' && <div className="dashboard-grid"><div className="left-column"><StreakCard streak={progress.streak} /><LessonOverview lesson={selectedLesson} /></div><LessonPath lessons={lessons} selectedId={selectedLesson.id} completedIds={progress.completedLessons} onSelect={(lesson) => { setSelectedLessonId(lesson.id); }} onStart={startLesson} /></div>}{view === 'practice' && activeLesson && <Practice lesson={activeLesson} wordIndex={wordIndex} selected={selectedAnswer} onAnswer={chooseAnswer} onContinue={continuePractice} onExit={backToHome} />}{view === 'complete' && <Complete correct={correctAnswers} total={activeLesson?.words.length || 5} streak={progress.streak} onBack={backToHome} />}</main>{progress.hearts === 0 && <button className="hearts-empty" onClick={() => dispatch(restoreHearts())}><Heart size={16} /> হার্ট আবার পূরণ করুন</button>}</div>;
+  return <div className="app-frame" onClickCapture={handleAppClick}>
+    <header className="topbar"><div className="topbar-inner"><div className="logo-lockup"><div className="logo-mark">م</div><div><strong>মাফহুম</strong><span>Quran, made clear.</span></div></div><div className="header-stats"><span className="stat-streak"><Zap size={17} fill="currentColor" /> <strong>{progress.streak}</strong></span><span className="stat-xp"><Sparkles size={17} fill="currentColor" /> {progress.xp} XP</span><span className="stat-hearts"><Heart size={17} fill="currentColor" /> {progress.hearts}</span><div className="profile-wrap"><button className={`profile-button ${profileOpen ? 'open' : ''}`} type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><img className="profile-image" src="/assets/profile-icon.svg" alt="" /><ChevronDown size={14} /></button>{profileOpen && <div className="profile-menu" role="menu"><button type="button" onClick={() => setProfileOpen(false)}>Settings</button><button type="button" onClick={() => setProfileOpen(false)}>About</button><button type="button" onClick={() => setProfileOpen(false)}>Help</button><div className="profile-divider" /><button type="button" className="logout-item" onClick={() => setProfileOpen(false)}>Log out</button></div>}</div></div></div></header>
+    <main className="page-wrap">
+      {view === 'home' && <div className="dashboard-grid"><div className="left-column"><StreakCard streak={progress.streak} /><LessonOverview lesson={selectedLesson} lessonCount={lessons.length} exerciseCount={exerciseCount} /><ReviewCard dueCount={dueReviewItems.length} learnedCount={learnedWordCount} onStart={startReview} /><AccountCard userEmail={userEmail} onOpen={() => { setAuthMessage(''); setAuthOpen(true); }} onSignOut={signOut} /></div><div className="right-column"><LessonPath lessons={lessons} selectedId={selectedLesson.id} completedIds={progress.completedLessons} onSelect={(lesson) => { setSelectedLessonId(lesson.id); }} onStart={startLesson} /><LearningStats completedCount={progress.completedLessons.length} learnedCount={learnedWordCount} masteredCount={masteredWordCount} accuracy={overallAccuracy} streak={progress.streak} xp={progress.xp} attempts={progress.lessonAttempts.length} /></div></div>}
+      {view === 'practice' && activeLesson && <Practice lesson={activeLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continuePractice} onExit={backToHome} />}
+      {view === 'review' && activeLesson && <Practice lesson={activeLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continueReview} onExit={backToHome} />}
+      {view === 'exam' && activeLesson && <LessonExam key={examRound} lesson={activeLesson} hearts={progress.hearts} round={examRound} onComplete={completeLessonExam} onRetry={retryLessonExam} onFail={failLessonExam} onExit={backToHome} />}
+      {view === 'complete' && <Complete correct={correctAnswers} total={activeLesson?.words.length || 5} passed={lessonPassed} onContinue={backToHome} onPracticeAgain={practiceAgain} />}
+      {view === 'review-complete' && <ReviewComplete reviewed={activeLesson?.words.length || 0} onBack={backToHome} />}
+    </main>
+    {progress.hearts === 0 && <button className="hearts-empty" onClick={() => dispatch(restoreHearts())}><Heart size={16} /> হার্ট আবার পূরণ করুন</button>}
+    {authOpen && <AuthDialog email={authEmail} message={authMessage} userEmail={userEmail} onEmailChange={setAuthEmail} onSubmit={sendMagicLink} onClose={() => setAuthOpen(false)} onSignOut={signOut} />}
+    {onboardingOpen && <Onboarding selectedGoal={onboardingGoal} onSelect={setOnboardingGoal} onFinish={finishOnboarding} />}
+  </div>;
 }

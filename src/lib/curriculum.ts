@@ -7,17 +7,24 @@ export async function loadLessons(): Promise<Lesson[]> {
   const [{ data: lessonRows, error: lessonError }, { data: linkRows, error: linkError }, { data: wordRows, error: wordError }] = await Promise.all([
     supabase.from('lessons').select('id, number, title, subtitle').order('number'),
     supabase.from('lesson_words').select('lesson_id, word_id, position').order('position'),
-    supabase.from('words').select('id, arabic, transliteration, meaning, bengali_meaning').order('id'),
+    supabase.from('words').select('id, arabic, transliteration, meaning, bengali_meaning, options, audio_url, context_arabic, context_translation, context_reference').order('id'),
   ]);
   if (lessonError || linkError || wordError || !lessonRows?.length || !wordRows?.length) return localLessons;
 
-  const words = new Map(wordRows.map((word) => [word.id, {
+  const words = new Map<string, Word>(wordRows.map((word): [string, Word] => [word.id, {
     id: word.id,
     arabic: word.arabic,
     transliteration: word.transliteration,
     meaning: word.meaning,
     bengaliMeaning: word.bengali_meaning,
-  } satisfies Word]));
+    options: word.options || undefined,
+    audioUrl: word.audio_url || undefined,
+    context: word.context_arabic && word.context_translation && word.context_reference ? {
+      arabic: word.context_arabic,
+      translation: word.context_translation,
+      reference: word.context_reference,
+    } : undefined,
+  }]));
   const links = new Map<string, { word_id: string; position: number }[]>();
   linkRows?.forEach((link) => links.set(link.lesson_id, [...(links.get(link.lesson_id) || []), link]));
   return lessonRows.map((lesson) => ({

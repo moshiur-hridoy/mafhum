@@ -26,9 +26,10 @@ const lessonDescription = (lesson: Lesson) => lesson.number === 1
 
 function StreakCard({ streak }: { streak: number }) {
   const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const today = new Date().getDay();
   return <section className="streak-card">
     <div className="streak-head"><div><span className="overline">চলতি streak</span><strong>{streak}<Zap size={24} fill="currentColor" /></strong></div><div className="streak-energy"><span><Zap size={13} fill="currentColor" /></span><span><Zap size={13} fill="currentColor" /></span></div></div>
-    <div className="week-row">{days.map((day, index) => <div key={`${day}-${index}`} className={`week-day ${index === 0 ? 'today' : ''}`}><span>{index === 0 ? <Zap size={15} fill="currentColor" /> : <Zap size={14} />}</span><small>{day}</small></div>)}</div>
+    <div className="week-row">{days.map((day, index) => <div key={`${day}-${index}`} className={`week-day ${index === today ? 'today' : ''}`}><span>{index === today ? <Zap size={15} fill="currentColor" /> : <Zap size={14} />}</span><small>{day}</small></div>)}</div>
   </section>;
 }
 

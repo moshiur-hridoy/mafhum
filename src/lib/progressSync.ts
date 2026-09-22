@@ -7,7 +7,7 @@ export async function loadRemoteProgress(): Promise<Partial<ProgressState> | nul
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   const [{ data: base }, { data: wordRows }, { data: attemptRows }] = await Promise.all([
-    supabase.from('user_progress').select('xp, streak, hearts, completed_lessons, daily_answers, learning_goal').eq('user_id', user.id).maybeSingle(),
+    supabase.from('user_progress').select('xp, streak, hearts, completed_lessons, daily_answers, last_active_date, learning_goal').eq('user_id', user.id).maybeSingle(),
     supabase.from('word_progress').select('word_id, lesson_id, stage, correct_count, incorrect_count, repetitions, interval_days, next_review_at, last_reviewed_at').eq('user_id', user.id),
     supabase.from('lesson_attempts').select('id, lesson_id, passed, total_words, correct_words, mistakes, accuracy, xp_earned, completed_at').eq('user_id', user.id).order('completed_at'),
   ]);
@@ -41,6 +41,7 @@ export async function loadRemoteProgress(): Promise<Partial<ProgressState> | nul
     hearts: base?.hearts,
     completedLessons: base?.completed_lessons,
     dailyAnswers: base?.daily_answers,
+    lastActiveDate: base?.last_active_date || null,
     learningGoal: base?.learning_goal || null,
     wordProgress,
     lessonAttempts,
@@ -58,6 +59,7 @@ export async function syncProgress(progress: ProgressState) {
     hearts: progress.hearts,
     completed_lessons: progress.completedLessons,
     daily_answers: progress.dailyAnswers,
+    last_active_date: progress.lastActiveDate,
     learning_goal: progress.learningGoal,
     updated_at: new Date().toISOString(),
   }, { onConflict: 'user_id' });

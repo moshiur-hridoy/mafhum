@@ -50,6 +50,7 @@ create table if not exists public.user_progress (
   hearts integer not null default 5,
   completed_lessons text[] not null default '{}',
   daily_answers integer not null default 0,
+  last_active_date date,
   learning_goal text,
   updated_at timestamptz not null default now()
 );
@@ -90,6 +91,7 @@ alter table public.words add column if not exists context_translation text;
 alter table public.words add column if not exists context_reference text;
 alter table public.words add column if not exists context_verified boolean not null default false;
 alter table public.user_progress add column if not exists learning_goal text;
+alter table public.user_progress add column if not exists last_active_date date;
 
 create index if not exists word_progress_review_idx on public.word_progress(user_id, next_review_at);
 create index if not exists lesson_attempts_user_idx on public.lesson_attempts(user_id, completed_at desc);

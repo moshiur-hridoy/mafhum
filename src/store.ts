@@ -8,6 +8,7 @@ export interface ProgressState {
   hearts: number;
   completedLessons: string[];
   dailyAnswers: number;
+  lastActiveDate: string | null;
   wordProgress: Record<string, WordProgress>;
   lessonAttempts: LessonAttempt[];
   learningGoal: LearningGoal | null;
@@ -19,6 +20,7 @@ const blankProgress = (): ProgressState => ({
   hearts: 5,
   completedLessons: [],
   dailyAnswers: 0,
+  lastActiveDate: null,
   wordProgress: {},
   lessonAttempts: [],
   learningGoal: null,
@@ -37,12 +39,22 @@ const initialState: ProgressState = {
 const intervalFor = (repetitions: number) => [1, 3, 7, 14, 30][Math.min(repetitions - 1, 4)] || 1;
 const stageFor = (repetitions: number): MasteryStage => repetitions >= 4 ? 'mastered' : repetitions >= 2 ? 'familiar' : 'learning';
 const reviewDate = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+const dateKey = (date = new Date()) => date.toISOString().slice(0, 10);
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+
+const touchStreak = (state: ProgressState) => {
+  const today = dateKey();
+  if (state.lastActiveDate === today) return;
+  state.streak = state.lastActiveDate && daysBetween(state.lastActiveDate, today) === 1 ? state.streak + 1 : 1;
+  state.lastActiveDate = today;
+};
 
 const progressSlice = createSlice({
   name: 'progress',
   initialState,
   reducers: {
     answerQuestion(state, action: PayloadAction<{ correct: boolean; wordId?: string; lessonId?: string }>) {
+      touchStreak(state);
       state.dailyAnswers += 1;
       if (action.payload.correct) state.xp += 10;
       else state.hearts = Math.max(0, state.hearts - 1);
@@ -93,6 +105,7 @@ const progressSlice = createSlice({
         streak: typeof incoming.streak === 'number' ? incoming.streak : 1,
         hearts: typeof incoming.hearts === 'number' ? incoming.hearts : 5,
         dailyAnswers: typeof incoming.dailyAnswers === 'number' ? incoming.dailyAnswers : 0,
+        lastActiveDate: incoming.lastActiveDate || null,
         completedLessons: incoming.completedLessons || [],
         wordProgress: incoming.wordProgress || {},
         lessonAttempts: incoming.lessonAttempts || [],
@@ -105,6 +118,7 @@ const progressSlice = createSlice({
       if (typeof remote.streak === 'number') state.streak = Math.max(state.streak, remote.streak);
       if (typeof remote.hearts === 'number') state.hearts = remote.hearts;
       if (typeof remote.dailyAnswers === 'number') state.dailyAnswers = Math.max(state.dailyAnswers, remote.dailyAnswers);
+      if (remote.lastActiveDate && (!state.lastActiveDate || remote.lastActiveDate > state.lastActiveDate)) state.lastActiveDate = remote.lastActiveDate;
       if (remote.completedLessons) state.completedLessons = [...new Set([...state.completedLessons, ...remote.completedLessons])];
       if (remote.wordProgress) {
         Object.entries(remote.wordProgress).forEach(([wordId, incoming]) => {

@@ -20,7 +20,8 @@ npm run dev
 2. `.env.local`-এ `VITE_SUPABASE_URL` এবং `VITE_SUPABASE_ANON_KEY` বসান।
 3. Supabase SQL Editor-এ [`supabase/schema.sql`](supabase/schema.sql) রান করুন।
 4. একই editor-এ [`supabase/seed.sql`](supabase/seed.sql) রান করুন—এতে ২৫ lesson এবং ১২৫টি word insert হবে।
-5. Signed-in user থাকলে app progress Supabase-এ sync করার জন্য প্রস্তুত।
+5. `audio_url` এবং context columns-এ reviewed content যোগ করুন; empty থাকলে app safe browser-audio fallback ব্যবহার করবে।
+6. Signed-in user থাকলে app progress Supabase-এ load ও sync করবে।
 
 ## Product foundation
 

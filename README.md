@@ -25,7 +25,7 @@ npm run validate:content
 ## Supabase setup
 
 1. Supabase-এ নতুন project তৈরি করুন।
-2. `.env.local`-এ `VITE_SUPABASE_URL` এবং `VITE_SUPABASE_ANON_KEY` বসান।
+2. `.env.local`-এ `VITE_SUPABASE_URL` এবং Supabase-এর publishable key বসান (`VITE_SUPABASE_PUBLISHABLE_KEY`; পুরনো project হলে `VITE_SUPABASE_ANON_KEY`-ও কাজ করবে)।
 3. Supabase SQL Editor-এ [`supabase/schema.sql`](supabase/schema.sql) রান করুন।
 4. একই editor-এ [`supabase/seed.sql`](supabase/seed.sql) রান করুন—এতে ২৫ lesson এবং ১২৫টি word insert হবে।
 5. `audio_url` এবং context columns-এ reviewed content যোগ করুন। Audio চালানোর আগে `audio_verified` এবং context দেখানোর আগে `context_verified`-কে `true` করতে হবে; empty বা unverified content হলে app browser pronunciation fallback বা no-context state ব্যবহার করবে। Quran Foundation-এর word audio path (`wbw/...`) দিলে app সেটিকে `https://audio.qurancdn.com/`-এর সঙ্গে resolve করবে, আর failure হলে browser pronunciation fallback ব্যবহার করবে।

@@ -13,13 +13,22 @@ export interface ProgressState {
   learningGoal: LearningGoal | null;
 }
 
+const blankProgress = (): ProgressState => ({
+  xp: 0,
+  streak: 1,
+  hearts: 5,
+  completedLessons: [],
+  dailyAnswers: 0,
+  wordProgress: {},
+  lessonAttempts: [],
+  learningGoal: null,
+});
+
 const saved = JSON.parse(localStorage.getItem('mafhum-progress') || 'null') as Partial<ProgressState> | null;
 const initialState: ProgressState = {
-  xp: saved?.xp ?? 0,
-  streak: saved?.streak ?? 1,
-  hearts: saved?.hearts ?? 5,
+  ...blankProgress(),
+  ...saved,
   completedLessons: saved?.completedLessons ?? [],
-  dailyAnswers: saved?.dailyAnswers ?? 0,
   wordProgress: saved?.wordProgress ?? {},
   lessonAttempts: saved?.lessonAttempts ?? [],
   learningGoal: saved?.learningGoal ?? null,
@@ -75,6 +84,21 @@ const progressSlice = createSlice({
     setLearningGoal(state, action: PayloadAction<LearningGoal>) {
       state.learningGoal = action.payload;
     },
+    replaceProgress(_state, action: PayloadAction<Partial<ProgressState>>) {
+      const incoming = action.payload;
+      return {
+        ...blankProgress(),
+        ...incoming,
+        xp: typeof incoming.xp === 'number' ? incoming.xp : 0,
+        streak: typeof incoming.streak === 'number' ? incoming.streak : 1,
+        hearts: typeof incoming.hearts === 'number' ? incoming.hearts : 5,
+        dailyAnswers: typeof incoming.dailyAnswers === 'number' ? incoming.dailyAnswers : 0,
+        completedLessons: incoming.completedLessons || [],
+        wordProgress: incoming.wordProgress || {},
+        lessonAttempts: incoming.lessonAttempts || [],
+        learningGoal: incoming.learningGoal || null,
+      };
+    },
     hydrateProgress(state, action: PayloadAction<Partial<ProgressState>>) {
       const remote = action.payload;
       if (typeof remote.xp === 'number') state.xp = Math.max(state.xp, remote.xp);
@@ -82,7 +106,14 @@ const progressSlice = createSlice({
       if (typeof remote.hearts === 'number') state.hearts = remote.hearts;
       if (typeof remote.dailyAnswers === 'number') state.dailyAnswers = Math.max(state.dailyAnswers, remote.dailyAnswers);
       if (remote.completedLessons) state.completedLessons = [...new Set([...state.completedLessons, ...remote.completedLessons])];
-      if (remote.wordProgress) state.wordProgress = { ...state.wordProgress, ...remote.wordProgress };
+      if (remote.wordProgress) {
+        Object.entries(remote.wordProgress).forEach(([wordId, incoming]) => {
+          const current = state.wordProgress[wordId];
+          const incomingTime = incoming.lastReviewedAt ? new Date(incoming.lastReviewedAt).getTime() : 0;
+          const currentTime = current?.lastReviewedAt ? new Date(current.lastReviewedAt).getTime() : 0;
+          if (!current || incomingTime >= currentTime) state.wordProgress[wordId] = incoming;
+        });
+      }
       if (remote.lessonAttempts) {
         const attempts = new Map(state.lessonAttempts.map((attempt) => [attempt.id, attempt]));
         remote.lessonAttempts.forEach((attempt) => attempts.set(attempt.id, attempt));
@@ -94,7 +125,7 @@ const progressSlice = createSlice({
   },
 });
 
-export const { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, restoreHearts, setLearningGoal } = progressSlice.actions;
+export const { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, replaceProgress, restoreHearts, setLearningGoal } = progressSlice.actions;
 export const store = configureStore({ reducer: { progress: progressSlice.reducer } });
 store.subscribe(() => {
   const progress = store.getState().progress;

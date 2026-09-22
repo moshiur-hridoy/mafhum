@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Heart, Lock, RefreshCw, Sparkles, Trophy, Volume2, X, Zap } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from './hooks';
-import { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, restoreHearts, setLearningGoal } from './store';
+import { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, replaceProgress, restoreHearts, setLearningGoal, store } from './store';
 import { lessons as localLessons } from './data/course';
 import { loadLessons } from './lib/curriculum';
 import { getDueReviewItems, getLearnedWordCount } from './lib/review';
 import { loadRemoteProgress } from './lib/progressSync';
+import { syncProgress } from './lib/progressSync';
 import { playClickSound, playCorrectSound, playIncorrectSound } from './lib/sound';
 import { playWordAudio } from './lib/audio';
 import { supabase } from './lib/supabase';
@@ -204,16 +206,31 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => { loadLessons().then((loaded) => { setLessons(loaded); setSelectedLessonId((current) => loaded.some((lesson) => lesson.id === current) ? current : loaded[0].id); }); }, []);
-  useEffect(() => { loadRemoteProgress().then((remote) => { if (remote) dispatch(hydrateProgress(remote)); }); }, [dispatch]);
   useEffect(() => { if (progress.learningGoal) { setOnboardingGoal(progress.learningGoal); setOnboardingOpen(false); localStorage.setItem('mafhum-onboarding-complete', 'true'); } }, [progress.learningGoal]);
   useEffect(() => {
     if (!supabase) return;
     let mounted = true;
-    supabase.auth.getUser().then(({ data }) => { if (mounted) setUserEmail(data.user?.email || null); });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const ownerKey = 'mafhum-progress-owner';
+    const hydrateForSession = (session: Session | null) => {
       setUserEmail(session?.user?.email || null);
-      if (session) void loadRemoteProgress().then((remote) => { if (remote) dispatch(hydrateProgress(remote)); });
-    });
+      if (!session) {
+        if (localStorage.getItem(ownerKey)) {
+          localStorage.removeItem(ownerKey);
+          dispatch(replaceProgress({}));
+        }
+        return;
+      }
+      const previousOwner = localStorage.getItem(ownerKey);
+      localStorage.setItem(ownerKey, session.user.id);
+      void loadRemoteProgress().then(async (remote) => {
+        if (!mounted) return;
+        if (previousOwner && previousOwner !== session.user.id) dispatch(replaceProgress(remote || {}));
+        else if (remote) dispatch(hydrateProgress(remote));
+        else await syncProgress(store.getState().progress);
+      });
+    };
+    supabase.auth.getSession().then(({ data }) => { if (mounted) hydrateForSession(data.session); });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => hydrateForSession(session));
     return () => { mounted = false; listener.subscription.unsubscribe(); };
   }, [dispatch]);
 

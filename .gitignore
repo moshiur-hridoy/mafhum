@@ -4,3 +4,6 @@ dist/
 .env.local
 .DS_Store
 *.tsbuildinfo
+
+# User-provided copyrighted source reference; keep local, do not publish in the app repo.
+docs/reference/understand-quran-125-words-source.pdf

@@ -100,7 +100,7 @@ function LessonPath({ lessons, selectedId, completedIds, onSelect, onStart }: { 
       const status: Lesson['status'] = completed.has(lesson.id) ? 'completed' : lesson.words.length > 0 && previousCompleted ? 'current' : 'locked';
       return <div key={lesson.id} className={`path-item ${status} ${selectedId === lesson.id ? 'selected' : ''}`} aria-disabled={status === 'locked'} onClick={() => status !== 'locked' && onSelect({ ...lesson, status }, status)}>
         <span className="path-node">{status === 'completed' ? <Check size={16} /> : status === 'locked' ? <Lock size={14} /> : lesson.number}</span>
-        <span className="path-copy"><small>LESSON {String(lesson.number).padStart(2, '0')} · {lesson.words.length} শব্দ</small><strong>{lesson.title}</strong><em>{lesson.subtitle}</em></span>
+        <span className="path-copy"><small>LESSON {String(lesson.number).padStart(2, '0')}</small><strong>{lesson.title}</strong><em>{lesson.words.length} new words</em></span>
         {status !== 'locked' && <button type="button" className={`path-start ${status === 'completed' ? 'secondary' : ''}`} onClick={(event) => { event.stopPropagation(); onStart({ ...lesson, status }); }}>{status === 'completed' ? 'আবার করুন' : 'শুরু করুন'} <ArrowRight size={15} /></button>}
         <ChevronRight size={17} className="path-arrow" />
       </div>;

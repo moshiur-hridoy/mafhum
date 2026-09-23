@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Heart, Lock, RefreshCw, Settings, Sparkles, Trophy, UserRound, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, Heart, Info, Lock, RefreshCw, Settings, Sparkles, Trophy, UserRound, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from './hooks';
 import { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, replaceProgress, restoreHearts, setLearningGoal, store } from './store';
 import { lessons as localLessons } from './data/course';
@@ -14,7 +14,7 @@ import { supabase } from './lib/supabase';
 import { getMeaningOptions } from './lib/exercises';
 import type { LearningGoal, Lesson, Word } from './types';
 
-type View = 'home' | 'practice' | 'sentence' | 'exam' | 'complete' | 'review' | 'review-complete' | 'settings';
+type View = 'home' | 'practice' | 'sentence' | 'exam' | 'complete' | 'review' | 'review-complete' | 'settings' | 'about' | 'help';
 type Feedback = { correct: boolean; answer: string } | null;
 type ExerciseType = 'meaning' | 'arabic' | 'transliteration';
 
@@ -100,6 +100,38 @@ function SettingsPage({ userEmail, selectedGoal, soundEffectsEnabled, onBack, on
       <section className="settings-card settings-sound-card"><div className="settings-card-heading"><span className="settings-section-icon">{soundEffectsEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}</span><div><h2>Sound effects</h2><p>Click ও সঠিক/ভুল উত্তরের sound চালু বা বন্ধ করুন।</p></div></div><button className={`settings-switch ${soundEffectsEnabled ? 'enabled' : ''}`} type="button" role="switch" aria-checked={soundEffectsEnabled} aria-label="Sound effects" onClick={onToggleSound}><span /></button></section>
       <section className="settings-card"><div className="settings-card-heading"><span className="settings-section-icon"><UserRound size={18} /></span><div><h2>Account & sync</h2><p>{userEmail ? 'আপনার শেখার অগ্রগতি account-এ sync হচ্ছে।' : 'Sign in করলে অন্য device-এও progress পাবেন।'}</p></div></div><div className="settings-account-row"><div className={`settings-account-avatar ${userEmail ? 'signed-in' : ''}`}><UserRound size={19} /></div><div className="settings-account-copy"><strong>{userEmail ? 'Signed in' : 'এই device-এ guest হিসেবে আছেন'}</strong><small>{userEmail || 'Progress এই device-এ save হচ্ছে'}</small></div><button className={userEmail ? 'secondary-button settings-account-action' : 'primary-button settings-account-action'} type="button" onClick={userEmail ? onSignOut : onSignIn}>{userEmail ? 'Log out' : 'Sign in'}{!userEmail && <ArrowRight size={15} />}</button></div></section>
     </div>
+  </section>;
+}
+
+function AboutPage({ lessonCount, wordCount, onBack }: { lessonCount: number; wordCount: number; onBack: () => void }) {
+  const steps = [
+    { icon: <BookOpen size={19} />, title: 'শব্দ শিখুন', copy: 'ছোট ছোট lesson-এ নতুন Qur’anic শব্দের অর্থ ও উচ্চারণ চর্চা করুন।' },
+    { icon: <Info size={19} />, title: 'আয়াতে বুঝুন', copy: 'যেখানে উদাহরণ আছে, শব্দটিকে Qur’an-এর আয়াতের context-এ দেখুন।' },
+    { icon: <RefreshCw size={19} />, title: 'মনে রাখুন', copy: 'Lesson exam ও spaced review দিয়ে শেখা শব্দ আবার মনে করুন।' },
+  ];
+  return <section className="info-screen">
+    <button className="settings-back" type="button" onClick={onBack}><ArrowLeft size={17} /> শেখার পথে ফিরুন</button>
+    <div className="about-hero"><div className="about-brand-mark">م</div><span className="overline">ABOUT MAFHUM</span><h1>কুরআনের শব্দ,<br />অর্থের আরও কাছে।</h1><p>মাফহুম বাংলা ভাষাভাষীদের Qur’anic vocabulary ধাপে ধাপে শিখতে, আয়াতে চিনতে এবং দীর্ঘদিন মনে রাখতে সাহায্য করে।</p><div className="about-metrics"><div><strong>{lessonCount}</strong><span>LESSONS</span></div><div className="about-metrics-divider" /><div><strong>{wordCount}</strong><span>WORDS</span></div></div></div>
+    <div className="info-section-heading"><span className="overline">OUR LEARNING APPROACH</span><h2>শিখুন · প্রয়োগ করুন · মনে রাখুন</h2></div>
+    <div className="about-steps">{steps.map((step, index) => <article className="about-step" key={step.title}><span className="about-step-icon">{step.icon}</span><span className="about-step-number">0{index + 1}</span><h3>{step.title}</h3><p>{step.copy}</p></article>)}</div>
+    <p className="about-footnote">ছোট, নিয়মিত practice—কুরআনের ভাষা বোঝার পথে এক ধাপ করে।</p>
+  </section>;
+}
+
+const helpQuestions = [
+  { question: 'কীভাবে lesson শুরু করব?', answer: 'শেখার পথে unlocked lesson-এ “শুরু করুন” চাপুন। Lesson-এর practice শেষ করে exam পাস করলে পরের lesson খুলবে। Completed lesson আবার practice-ও করতে পারবেন।' },
+  { question: 'পরের lesson unlock করতে কী করতে হবে?', answer: 'Lesson practice-এর পর matching exam-এ কোনো ভুল না করে সব জোড়া মেলাতে হবে। ভুল হলে “Practice Again” দিয়ে lesson আবার করুন; exam-এ দুইবার ভুল হলে শেখার পথে ফিরে আসবেন।' },
+  { question: 'Spaced Review কখন কাজে লাগবে?', answer: 'আগে শেখা কোনো শব্দ review করার সময় হলে সেটি Review section-এ আসবে। ঠিক মনে করতে পারলে পরের বিরতি বাড়ে; ভুল হলে শব্দটি তুলনামূলক দ্রুত আবার আসে।' },
+  { question: 'Account ছাড়া কি শিখতে পারব?', answer: 'হ্যাঁ। Guest হিসেবে শেখা যায়, আর progress এই device-এ save থাকে। Profile menu থেকে sign in করলে account-এর সঙ্গে progress sync করার সুবিধা পাবেন।' },
+  { question: 'Sound বন্ধ বা চালু করব কীভাবে?', answer: 'Profile icon → Settings-এ গিয়ে Sound effects switch ব্যবহার করুন। এটি button click এবং সঠিক/ভুল উত্তরের feedback sound নিয়ন্ত্রণ করে।' },
+];
+
+function HelpPage({ onBack, onOpenSettings }: { onBack: () => void; onOpenSettings: () => void }) {
+  return <section className="info-screen help-screen">
+    <button className="settings-back" type="button" onClick={onBack}><ArrowLeft size={17} /> শেখার পথে ফিরুন</button>
+    <div className="info-page-heading"><span className="settings-heading-icon"><CircleHelp size={23} /></span><div><span className="overline">MAFHUM HELP</span><h1>কীভাবে সাহায্য করতে পারি?</h1><p>আপনার শেখার journey নিয়ে সাধারণ কিছু প্রশ্নের উত্তর।</p></div></div>
+    <div className="help-list">{helpQuestions.map((item, index) => <details className="help-item" key={item.question}><summary><span className="help-index">{String(index + 1).padStart(2, '0')}</span><strong>{item.question}</strong><ChevronDown size={17} /></summary><p>{item.answer}</p></details>)}</div>
+    <div className="help-settings-callout"><div><strong>শেখার পছন্দ বদলাতে চান?</strong><span>Learning goal, sound এবং account sync Settings-এ পাবেন।</span></div><button className="secondary-button" type="button" onClick={onOpenSettings}>Settings খুলুন <ArrowRight size={15} /></button></div>
   </section>;
 }
 
@@ -376,6 +408,7 @@ export default function App() {
   const backToHome = () => { const next = lessons.find((lesson, index) => !completed.has(lesson.id) && (index === 0 || completed.has(lessons[index - 1].id))); if (next) setSelectedLessonId(next.id); setView('home'); };
   const openSignIn = () => { setProfileOpen(false); setAuthMessage(''); setAuthOpen(true); };
   const openSettings = () => { setProfileOpen(false); setView('settings'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const openInfoPage = (page: 'about' | 'help') => { setProfileOpen(false); setView(page); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const toggleSoundEffects = () => { const enabled = !soundEffectsEnabled; setSoundEffectsEnabled(enabled); persistSoundEffectsEnabled(enabled); };
   const sendMagicLink = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!supabase) { setAuthMessage('Supabase configure করলে sign in চালু হবে।'); return; } const { error } = await supabase.auth.signInWithOtp({ email: authEmail, options: { emailRedirectTo: window.location.origin } }); setAuthMessage(error ? 'Email পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'আপনার email-এ magic link পাঠানো হয়েছে।'); };
   const signInWithGoogle = async () => { if (!supabase) { setAuthMessage('Supabase configure করলে Google sign in চালু হবে।'); return; } const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); if (error) setAuthMessage('Google sign in শুরু করা যায়নি। আবার চেষ্টা করুন।'); };
@@ -383,10 +416,12 @@ export default function App() {
   const finishOnboarding = (goal: LearningGoal | null) => { if (goal) { dispatch(setLearningGoal(goal)); setOnboardingGoal(goal); } localStorage.setItem('mafhum-onboarding-complete', 'true'); setOnboardingOpen(false); };
 
   return <div className="app-frame" onClickCapture={handleAppClick}>
-    <header className="topbar"><div className="topbar-inner"><div className="logo-lockup"><div className="logo-mark">م</div><div><strong>মাফহুম</strong><span>Quran, made clear.</span></div></div><div className="header-stats"><span className="stat-streak"><Zap size={17} fill="currentColor" /> <strong>{progress.streak}</strong></span><span className="stat-xp"><Sparkles size={17} fill="currentColor" /> {progress.xp} XP</span><span className="stat-hearts"><Heart size={17} fill="currentColor" /> {progress.hearts}</span><div className="profile-wrap"><button className={`profile-button ${profileOpen ? 'open' : ''}`} type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><img className="profile-image" src="/assets/profile-icon.svg" alt="" /><ChevronDown size={14} /></button>{profileOpen && <div className="profile-menu" role="menu"><button type="button" role="menuitem" onClick={openSettings}>Settings</button><button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>About</button><button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>Help</button><div className="profile-divider" />{userEmail ? <button type="button" role="menuitem" className="logout-item" onClick={() => { setProfileOpen(false); void signOut(); }}>Log out</button> : <button type="button" role="menuitem" className="signin-item" onClick={openSignIn}>Sign in <ArrowRight size={15} /></button>}</div>}</div></div></div></header>
+    <header className="topbar"><div className="topbar-inner"><div className="logo-lockup"><div className="logo-mark">م</div><div><strong>মাফহুম</strong><span>Quran, made clear.</span></div></div><div className="header-stats"><span className="stat-streak"><Zap size={17} fill="currentColor" /> <strong>{progress.streak}</strong></span><span className="stat-xp"><Sparkles size={17} fill="currentColor" /> {progress.xp} XP</span><span className="stat-hearts"><Heart size={17} fill="currentColor" /> {progress.hearts}</span><div className="profile-wrap"><button className={`profile-button ${profileOpen ? 'open' : ''}`} type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><img className="profile-image" src="/assets/profile-icon.svg" alt="" /><ChevronDown size={14} /></button>{profileOpen && <div className="profile-menu" role="menu"><button type="button" role="menuitem" onClick={openSettings}>Settings</button><button type="button" role="menuitem" onClick={() => openInfoPage('about')}>About</button><button type="button" role="menuitem" onClick={() => openInfoPage('help')}>Help</button><div className="profile-divider" />{userEmail ? <button type="button" role="menuitem" className="logout-item" onClick={() => { setProfileOpen(false); void signOut(); }}>Log out</button> : <button type="button" role="menuitem" className="signin-item" onClick={openSignIn}>Sign in <ArrowRight size={15} /></button>}</div>}</div></div></div></header>
     <main className="page-wrap">
       {view === 'home' && <div className="dashboard-grid"><div className="left-column"><StreakCard streak={progress.streak} /><LessonOverview lesson={selectedLesson} lessonCount={lessons.length} exerciseCount={exerciseCount} /><ReviewCard dueCount={dueReviewItems.length} learnedCount={learnedWordCount} onStart={startReview} /><AccountCard userEmail={userEmail} onOpen={openSignIn} onSignOut={signOut} /></div><div className="right-column"><LessonPath lessons={lessons} selectedId={selectedLesson.id} completedIds={progress.completedLessons} onSelect={(lesson) => { setSelectedLessonId(lesson.id); }} onStart={startLesson} /><LearningStats completedCount={progress.completedLessons.length} learnedCount={learnedWordCount} masteredCount={masteredWordCount} accuracy={overallAccuracy} streak={progress.streak} xp={progress.xp} attempts={progress.lessonAttempts.length} /></div></div>}
       {view === 'settings' && <SettingsPage userEmail={userEmail} selectedGoal={progress.learningGoal} soundEffectsEnabled={soundEffectsEnabled} onBack={() => setView('home')} onSelectGoal={(goal) => dispatch(setLearningGoal(goal))} onToggleSound={toggleSoundEffects} onSignIn={openSignIn} onSignOut={signOut} />}
+      {view === 'about' && <AboutPage lessonCount={lessons.length} wordCount={exerciseCount} onBack={() => setView('home')} />}
+      {view === 'help' && <HelpPage onBack={() => setView('home')} onOpenSettings={openSettings} />}
       {view === 'practice' && activeLesson && practiceLesson && <Practice lesson={practiceLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continuePractice} onExit={backToHome} />}
       {view === 'review' && activeLesson && practiceLesson && <Practice lesson={practiceLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continueReview} onExit={backToHome} />}
       {view === 'sentence' && activeLesson && <SentencePractice lesson={activeLesson} hearts={progress.hearts} onAnswer={recordSentenceAnswer} onComplete={() => setView('exam')} onExit={backToHome} />}

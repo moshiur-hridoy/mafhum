@@ -1,4 +1,17 @@
 let audioContext: AudioContext | null = null;
+const soundPreferenceKey = 'mafhum-sound-effects-enabled';
+
+export function getSoundEffectsEnabled() {
+  if (typeof window === 'undefined') return true;
+  try { return window.localStorage.getItem(soundPreferenceKey) !== 'false'; }
+  catch { return true; }
+}
+
+export function setSoundEffectsEnabled(enabled: boolean) {
+  if (typeof window === 'undefined') return;
+  try { window.localStorage.setItem(soundPreferenceKey, String(enabled)); }
+  catch { /* Sound can still be toggled for the current session if storage is unavailable. */ }
+}
 
 function getAudioContext() {
   if (typeof window === 'undefined') return null;
@@ -8,6 +21,7 @@ function getAudioContext() {
 }
 
 function tone(frequency: number, duration: number, delay = 0, type: OscillatorType = 'sine', volume = 0.035) {
+  if (!getSoundEffectsEnabled()) return;
   const context = getAudioContext();
   if (!context) return;
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Heart, Lock, RefreshCw, Sparkles, Trophy, Volume2, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Heart, Lock, RefreshCw, Settings, Sparkles, Trophy, UserRound, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from './hooks';
 import { answerQuestion, completeLesson, hydrateProgress, recordLessonAttempt, replaceProgress, restoreHearts, setLearningGoal, store } from './store';
 import { lessons as localLessons } from './data/course';
@@ -8,13 +8,13 @@ import { loadLessons } from './lib/curriculum';
 import { getDueReviewItems, getLearnedWordCount } from './lib/review';
 import { loadRemoteProgress } from './lib/progressSync';
 import { syncProgress } from './lib/progressSync';
-import { playClickSound, playCorrectSound, playIncorrectSound } from './lib/sound';
+import { getSoundEffectsEnabled, playClickSound, playCorrectSound, playIncorrectSound, setSoundEffectsEnabled as persistSoundEffectsEnabled } from './lib/sound';
 import { playWordAudio } from './lib/audio';
 import { supabase } from './lib/supabase';
 import { getMeaningOptions } from './lib/exercises';
 import type { LearningGoal, Lesson, Word } from './types';
 
-type View = 'home' | 'practice' | 'sentence' | 'exam' | 'complete' | 'review' | 'review-complete';
+type View = 'home' | 'practice' | 'sentence' | 'exam' | 'complete' | 'review' | 'review-complete' | 'settings';
 type Feedback = { correct: boolean; answer: string } | null;
 type ExerciseType = 'meaning' | 'arabic' | 'transliteration';
 
@@ -52,6 +52,12 @@ const lessonDescription = (lesson: Lesson) => lesson.number === 1
   ? 'কুরআনের সবচেয়ে পরিচিত শব্দ দিয়ে আপনার শেখার যাত্রা শুরু করুন।'
   : 'আজকের পাঁচটি শব্দকে বিভিন্নভাবে practice করে মনে রাখুন।';
 
+const learningGoalOptions: { id: LearningGoal; title: string; description: string }[] = [
+  { id: 'understand-quran', title: 'কুরআন বুঝতে চাই', description: 'Common Arabic শব্দ বুঝে আয়াতের meaning ধরতে চাই।' },
+  { id: 'daily-five', title: 'প্রতিদিন ৫ মিনিট', description: 'ছোট, consistent habit দিয়ে এগোতে চাই।' },
+  { id: 'remember-words', title: 'শব্দ মনে রাখতে চাই', description: 'Review ও repetition দিয়ে long-term memory তৈরি করতে চাই।' },
+];
+
 function StreakCard({ streak }: { streak: number }) {
   const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const today = new Date().getDay();
@@ -82,12 +88,19 @@ function AuthDialog({ email, message, userEmail, onEmailChange, onSubmit, onGoog
 }
 
 function Onboarding({ selectedGoal, onSelect, onFinish }: { selectedGoal: LearningGoal | null; onSelect: (goal: LearningGoal) => void; onFinish: (goal: LearningGoal | null) => void }) {
-  const goals: { id: LearningGoal; title: string; description: string }[] = [
-    { id: 'understand-quran', title: 'কুরআন বুঝতে চাই', description: 'Common Arabic শব্দ বুঝে আয়াতের meaning ধরতে চাই।' },
-    { id: 'daily-five', title: 'প্রতিদিন ৫ মিনিট', description: 'ছোট, consistent habit দিয়ে এগোতে চাই।' },
-    { id: 'remember-words', title: 'শব্দ মনে রাখতে চাই', description: 'Review ও repetition দিয়ে long-term memory তৈরি করতে চাই।' },
-  ];
-  return <div className="onboarding-overlay"><div className="onboarding-dialog"><div className="onboarding-mark">م</div><span className="overline">Welcome to Mafhum</span><h2>আপনি কীভাবে শিখতে চান?</h2><p>আপনার goal অনুযায়ী আমরা learning journey সাজাব। পরে Settings থেকে বদলানো যাবে।</p><div className="goal-list">{goals.map((goal) => <button key={goal.id} type="button" className={selectedGoal === goal.id ? 'selected' : ''} onClick={() => onSelect(goal.id)}><span className="goal-radio" /> <span><strong>{goal.title}</strong><small>{goal.description}</small></span></button>)}</div><button className="primary-button onboarding-continue" disabled={!selectedGoal} onClick={() => selectedGoal && onFinish(selectedGoal)}>শুরু করি <ArrowRight size={17} /></button><button className="onboarding-skip" type="button" onClick={() => onFinish(null)}>এখন skip করুন</button></div></div>;
+  return <div className="onboarding-overlay"><div className="onboarding-dialog"><div className="onboarding-mark">م</div><span className="overline">Welcome to Mafhum</span><h2>আপনি কীভাবে শিখতে চান?</h2><p>আপনার goal অনুযায়ী আমরা learning journey সাজাব। পরে Settings থেকে বদলানো যাবে।</p><div className="goal-list">{learningGoalOptions.map((goal) => <button key={goal.id} type="button" className={selectedGoal === goal.id ? 'selected' : ''} onClick={() => onSelect(goal.id)}><span className="goal-radio" /> <span><strong>{goal.title}</strong><small>{goal.description}</small></span></button>)}</div><button className="primary-button onboarding-continue" disabled={!selectedGoal} onClick={() => selectedGoal && onFinish(selectedGoal)}>শুরু করি <ArrowRight size={17} /></button><button className="onboarding-skip" type="button" onClick={() => onFinish(null)}>এখন skip করুন</button></div></div>;
+}
+
+function SettingsPage({ userEmail, selectedGoal, soundEffectsEnabled, onBack, onSelectGoal, onToggleSound, onSignIn, onSignOut }: { userEmail: string | null; selectedGoal: LearningGoal | null; soundEffectsEnabled: boolean; onBack: () => void; onSelectGoal: (goal: LearningGoal) => void; onToggleSound: () => void; onSignIn: () => void; onSignOut: () => void }) {
+  return <section className="settings-screen">
+    <button className="settings-back" type="button" onClick={onBack}><ArrowLeft size={17} /> শেখার পথে ফিরুন</button>
+    <div className="settings-page-heading"><span className="settings-heading-icon"><Settings size={23} /></span><div><span className="overline">YOUR PREFERENCES</span><h1>Settings</h1><p>আপনার শেখার অভিজ্ঞতা নিজের মতো করে সাজান।</p></div></div>
+    <div className="settings-sections">
+      <section className="settings-card"><div className="settings-card-heading"><span className="settings-section-icon"><BookOpen size={18} /></span><div><h2>Learning goal</h2><p>আপনার শেখার লক্ষ্য অনুযায়ী অভিজ্ঞতা সাজানো হবে।</p></div></div><div className="settings-goal-list">{learningGoalOptions.map((goal) => <button key={goal.id} type="button" className={`settings-goal ${selectedGoal === goal.id ? 'selected' : ''}`} aria-pressed={selectedGoal === goal.id} onClick={() => onSelectGoal(goal.id)}><span className="settings-goal-radio">{selectedGoal === goal.id && <Check size={13} strokeWidth={3} />}</span><span className="settings-goal-copy"><strong>{goal.title}</strong><small>{goal.description}</small></span></button>)}</div></section>
+      <section className="settings-card settings-sound-card"><div className="settings-card-heading"><span className="settings-section-icon">{soundEffectsEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}</span><div><h2>Sound effects</h2><p>Click ও সঠিক/ভুল উত্তরের sound চালু বা বন্ধ করুন।</p></div></div><button className={`settings-switch ${soundEffectsEnabled ? 'enabled' : ''}`} type="button" role="switch" aria-checked={soundEffectsEnabled} aria-label="Sound effects" onClick={onToggleSound}><span /></button></section>
+      <section className="settings-card"><div className="settings-card-heading"><span className="settings-section-icon"><UserRound size={18} /></span><div><h2>Account & sync</h2><p>{userEmail ? 'আপনার শেখার অগ্রগতি account-এ sync হচ্ছে।' : 'Sign in করলে অন্য device-এও progress পাবেন।'}</p></div></div><div className="settings-account-row"><div className={`settings-account-avatar ${userEmail ? 'signed-in' : ''}`}><UserRound size={19} /></div><div className="settings-account-copy"><strong>{userEmail ? 'Signed in' : 'এই device-এ guest হিসেবে আছেন'}</strong><small>{userEmail || 'Progress এই device-এ save হচ্ছে'}</small></div><button className={userEmail ? 'secondary-button settings-account-action' : 'primary-button settings-account-action'} type="button" onClick={userEmail ? onSignOut : onSignIn}>{userEmail ? 'Log out' : 'Sign in'}{!userEmail && <ArrowRight size={15} />}</button></div></section>
+    </div>
+  </section>;
 }
 
 function LessonPath({ lessons, selectedId, completedIds, onSelect, onStart }: { lessons: Lesson[]; selectedId: string; completedIds: string[]; onSelect: (lesson: Lesson, status: Lesson['status']) => void; onStart: (lesson: Lesson) => void }) {
@@ -301,6 +314,7 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(() => !localStorage.getItem('mafhum-onboarding-complete'));
   const [onboardingGoal, setOnboardingGoal] = useState<LearningGoal | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [soundEffectsEnabled, setSoundEffectsEnabled] = useState(getSoundEffectsEnabled);
 
   useEffect(() => { loadLessons().then((loaded) => { setLessons(loaded); setSelectedLessonId((current) => loaded.some((lesson) => lesson.id === current) ? current : loaded[0].id); }); }, []);
   useEffect(() => { if (progress.learningGoal) { setOnboardingGoal(progress.learningGoal); setOnboardingOpen(false); localStorage.setItem('mafhum-onboarding-complete', 'true'); } }, [progress.learningGoal]);
@@ -360,15 +374,19 @@ export default function App() {
   const failLessonExam = (mistakes: number) => { if (!activeLesson) return; recordExamAttempt(false, mistakes); setSelectedLessonId(activeLesson.id); setView('home'); };
   const practiceAgain = () => { if (!activeLesson) return; setPracticeLesson(expandedPracticeLesson(activeLesson)); setWordIndex(0); setExamRound(0); setSelectedOption(null); setSelectedAnswer(null); setCorrectAnswers(0); setReviewLessonIds({}); setExerciseType(exerciseTypeFor(0, activeLesson.words.length)); setView('practice'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const backToHome = () => { const next = lessons.find((lesson, index) => !completed.has(lesson.id) && (index === 0 || completed.has(lessons[index - 1].id))); if (next) setSelectedLessonId(next.id); setView('home'); };
+  const openSignIn = () => { setProfileOpen(false); setAuthMessage(''); setAuthOpen(true); };
+  const openSettings = () => { setProfileOpen(false); setView('settings'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const toggleSoundEffects = () => { const enabled = !soundEffectsEnabled; setSoundEffectsEnabled(enabled); persistSoundEffectsEnabled(enabled); };
   const sendMagicLink = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!supabase) { setAuthMessage('Supabase configure করলে sign in চালু হবে।'); return; } const { error } = await supabase.auth.signInWithOtp({ email: authEmail, options: { emailRedirectTo: window.location.origin } }); setAuthMessage(error ? 'Email পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'আপনার email-এ magic link পাঠানো হয়েছে।'); };
   const signInWithGoogle = async () => { if (!supabase) { setAuthMessage('Supabase configure করলে Google sign in চালু হবে।'); return; } const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); if (error) setAuthMessage('Google sign in শুরু করা যায়নি। আবার চেষ্টা করুন।'); };
   const signOut = async () => { await supabase?.auth.signOut(); setAuthMessage(''); setAuthOpen(false); };
   const finishOnboarding = (goal: LearningGoal | null) => { if (goal) { dispatch(setLearningGoal(goal)); setOnboardingGoal(goal); } localStorage.setItem('mafhum-onboarding-complete', 'true'); setOnboardingOpen(false); };
 
   return <div className="app-frame" onClickCapture={handleAppClick}>
-    <header className="topbar"><div className="topbar-inner"><div className="logo-lockup"><div className="logo-mark">م</div><div><strong>মাফহুম</strong><span>Quran, made clear.</span></div></div><div className="header-stats"><span className="stat-streak"><Zap size={17} fill="currentColor" /> <strong>{progress.streak}</strong></span><span className="stat-xp"><Sparkles size={17} fill="currentColor" /> {progress.xp} XP</span><span className="stat-hearts"><Heart size={17} fill="currentColor" /> {progress.hearts}</span><div className="profile-wrap"><button className={`profile-button ${profileOpen ? 'open' : ''}`} type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><img className="profile-image" src="/assets/profile-icon.svg" alt="" /><ChevronDown size={14} /></button>{profileOpen && <div className="profile-menu" role="menu"><button type="button" onClick={() => setProfileOpen(false)}>Settings</button><button type="button" onClick={() => setProfileOpen(false)}>About</button><button type="button" onClick={() => setProfileOpen(false)}>Help</button><div className="profile-divider" /><button type="button" className="logout-item" onClick={() => setProfileOpen(false)}>Log out</button></div>}</div></div></div></header>
+    <header className="topbar"><div className="topbar-inner"><div className="logo-lockup"><div className="logo-mark">م</div><div><strong>মাফহুম</strong><span>Quran, made clear.</span></div></div><div className="header-stats"><span className="stat-streak"><Zap size={17} fill="currentColor" /> <strong>{progress.streak}</strong></span><span className="stat-xp"><Sparkles size={17} fill="currentColor" /> {progress.xp} XP</span><span className="stat-hearts"><Heart size={17} fill="currentColor" /> {progress.hearts}</span><div className="profile-wrap"><button className={`profile-button ${profileOpen ? 'open' : ''}`} type="button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><img className="profile-image" src="/assets/profile-icon.svg" alt="" /><ChevronDown size={14} /></button>{profileOpen && <div className="profile-menu" role="menu"><button type="button" role="menuitem" onClick={openSettings}>Settings</button><button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>About</button><button type="button" role="menuitem" onClick={() => setProfileOpen(false)}>Help</button><div className="profile-divider" />{userEmail ? <button type="button" role="menuitem" className="logout-item" onClick={() => { setProfileOpen(false); void signOut(); }}>Log out</button> : <button type="button" role="menuitem" className="signin-item" onClick={openSignIn}>Sign in <ArrowRight size={15} /></button>}</div>}</div></div></div></header>
     <main className="page-wrap">
-      {view === 'home' && <div className="dashboard-grid"><div className="left-column"><StreakCard streak={progress.streak} /><LessonOverview lesson={selectedLesson} lessonCount={lessons.length} exerciseCount={exerciseCount} /><ReviewCard dueCount={dueReviewItems.length} learnedCount={learnedWordCount} onStart={startReview} /><AccountCard userEmail={userEmail} onOpen={() => { setAuthMessage(''); setAuthOpen(true); }} onSignOut={signOut} /></div><div className="right-column"><LessonPath lessons={lessons} selectedId={selectedLesson.id} completedIds={progress.completedLessons} onSelect={(lesson) => { setSelectedLessonId(lesson.id); }} onStart={startLesson} /><LearningStats completedCount={progress.completedLessons.length} learnedCount={learnedWordCount} masteredCount={masteredWordCount} accuracy={overallAccuracy} streak={progress.streak} xp={progress.xp} attempts={progress.lessonAttempts.length} /></div></div>}
+      {view === 'home' && <div className="dashboard-grid"><div className="left-column"><StreakCard streak={progress.streak} /><LessonOverview lesson={selectedLesson} lessonCount={lessons.length} exerciseCount={exerciseCount} /><ReviewCard dueCount={dueReviewItems.length} learnedCount={learnedWordCount} onStart={startReview} /><AccountCard userEmail={userEmail} onOpen={openSignIn} onSignOut={signOut} /></div><div className="right-column"><LessonPath lessons={lessons} selectedId={selectedLesson.id} completedIds={progress.completedLessons} onSelect={(lesson) => { setSelectedLessonId(lesson.id); }} onStart={startLesson} /><LearningStats completedCount={progress.completedLessons.length} learnedCount={learnedWordCount} masteredCount={masteredWordCount} accuracy={overallAccuracy} streak={progress.streak} xp={progress.xp} attempts={progress.lessonAttempts.length} /></div></div>}
+      {view === 'settings' && <SettingsPage userEmail={userEmail} selectedGoal={progress.learningGoal} soundEffectsEnabled={soundEffectsEnabled} onBack={() => setView('home')} onSelectGoal={(goal) => dispatch(setLearningGoal(goal))} onToggleSound={toggleSoundEffects} onSignIn={openSignIn} onSignOut={signOut} />}
       {view === 'practice' && activeLesson && practiceLesson && <Practice lesson={practiceLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continuePractice} onExit={backToHome} />}
       {view === 'review' && activeLesson && practiceLesson && <Practice lesson={practiceLesson} wordIndex={wordIndex} exerciseType={exerciseType} selected={selectedAnswer} selectedOption={selectedOption} wordPool={wordPool} hearts={progress.hearts} onAnswer={chooseAnswer} onCheck={checkAnswer} onContinue={continueReview} onExit={backToHome} />}
       {view === 'sentence' && activeLesson && <SentencePractice lesson={activeLesson} hearts={progress.hearts} onAnswer={recordSentenceAnswer} onComplete={() => setView('exam')} onExit={backToHome} />}

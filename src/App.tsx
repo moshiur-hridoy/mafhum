@@ -95,9 +95,9 @@ function LessonPath({ lessons, selectedId, completedIds, onSelect, onStart }: { 
   return <section className="path-panel">
     <div className="path-heading"><div><span className="overline">Basic course</span><h2>কুরআনের ১২৫টি শব্দ</h2></div><span className="path-count">{completedIds.length} / 25</span></div>
     <div className="path-list">{lessons.map((lesson, index) => {
-      const reviewed = lesson.reviewStatus === 'verified';
       const previousCompleted = index === 0 || completed.has(lessons[index - 1].id);
-      const status: Lesson['status'] = !reviewed ? 'locked' : completed.has(lesson.id) ? 'completed' : previousCompleted ? 'current' : 'locked';
+      // Editorial review status is separate from learner progression; only empty lessons stay unavailable.
+      const status: Lesson['status'] = completed.has(lesson.id) ? 'completed' : lesson.words.length > 0 && previousCompleted ? 'current' : 'locked';
       return <div key={lesson.id} className={`path-item ${status} ${selectedId === lesson.id ? 'selected' : ''}`} aria-disabled={status === 'locked'} onClick={() => status !== 'locked' && onSelect({ ...lesson, status }, status)}>
         <span className="path-node">{status === 'completed' ? <Check size={16} /> : status === 'locked' ? <Lock size={14} /> : lesson.number}</span>
         <span className="path-copy"><small>LESSON {String(lesson.number).padStart(2, '0')} · {lesson.words.length} শব্দ</small><strong>{lesson.title}</strong><em>{lesson.subtitle}</em></span>
